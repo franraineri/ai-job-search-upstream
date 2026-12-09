@@ -1,0 +1,18 @@
+# Role preset. Applied with: python3 tools/presets.py apply quantum
+id: quantum
+label: Quantum software
+description: Quantum SDKs, compilers and algorithms. Reproduces the tracked defaults.
+target_roles: [Quantum Software Engineer, Quantum SDK Developer, Quantum Algorithms Engineer, Quantum Research Engineer]
+search_terms: [Quantum Software Engineer, Quantum SDK Developer, Quantum Algorithms Python, Quantum Compiler Engineer, Junior
+    Quantum Software, Quantum Computing Residency, Qiskit Developer, Quantum Research Engineer, Quantum Machine Learning Engineer,
+  Quantum Cloud Platform Engineer]
+require_keywords: [quantum, qiskit, qubit]
+title_keywords: [software engineer, software developer, python, backend, back-end, sdk, compiler]
+himalayas_queries: [quantum, qiskit, python software engineer]
+domain_keywords: [qiskit, pennylane, cirq, quantum, qir, vqe, qaoa, openqasm, qubit, qubits, error correction, error mitigation,
+  hamiltonian]
+skill_keywords: [python, c++, rust, typescript, sdk, api, apis, compiler, algorithms, qiskit, pennylane, cirq, git, ci/cd,
+  testing, cloud, backend, pytorch, tensorflow, machine learning, docker, kubernetes, angular]
+companies: all
+board_sources: [remoteok, remotive, himalayas, weworkremotely, hackernews, qubitsok]
+rules: {}

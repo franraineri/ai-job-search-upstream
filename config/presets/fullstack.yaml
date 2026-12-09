@@ -1,0 +1,15 @@
+# Role preset. Applied with: python3 tools/presets.py apply fullstack
+id: fullstack
+label: Full stack development
+description: Product engineering across the frontend and the backend.
+target_roles: [Full Stack Engineer, Full Stack Developer, Software Engineer]
+search_terms: [Full Stack Engineer, Full Stack Developer, Fullstack TypeScript Engineer, Python Full Stack Developer, React
+    Node.js Developer, Software Engineer Full Stack]
+require_keywords: [full stack, full-stack, fullstack, react, node, typescript]
+title_keywords: [full stack, full-stack, fullstack, software engineer, software developer, typescript, react, node]
+himalayas_queries: [full stack engineer, fullstack typescript]
+domain_keywords: [full stack, fullstack, react, node.js, typescript, postgresql, rest api, graphql, next.js, web applications]
+skill_keywords: [typescript, javascript, react, node.js, python, sql, postgresql, docker, aws, git, ci/cd, testing, graphql]
+wwr_feeds: [remote-programming-jobs, remote-full-stack-programming-jobs]
+rules:
+  hardware_lab: {mode: 'off'}

@@ -1,0 +1,287 @@
+# ==============================================================================
+# Curated Target Companies: Quantum Computing & High-Performance Software
+# ==============================================================================
+# Fields per company:
+#   name: Display name
+#   ats_provider: greenhouse | lever | ashby
+#   slug: Board slug on public ATS API
+#   domain: Official company domain
+#   focus: Primary technical focus (quantum_software, algorithms, sdk, cloud)
+#   notes: Optional context or guidance
+#   enabled: false skips the company (default true)
+
+companies:
+  - name: "SandboxAQ"
+    ats_provider: "ashby"
+    slug: "sandboxaq"
+    domain: "sandboxaq.com"
+    focus: "quantum_software"
+    notes: "AI + Quantum simulations and enterprise cryptographic agility."
+
+  - name: "Rigetti Computing"
+    ats_provider: "lever"
+    slug: "rigetti"
+    domain: "rigetti.com"
+    focus: "quantum_software"
+    notes: "PyQuil, Quilc, Quantum Cloud Services (QCS) and hybrid algorithms."
+
+  - name: "IonQ"
+    ats_provider: "greenhouse"
+    slug: "ionq"
+    domain: "ionq.com"
+    focus: "quantum_software"
+    notes: "Trapped ion hardware, cloud compilers and quantum algorithms."
+
+  - name: "PsiQuantum"
+    ats_provider: "greenhouse"
+    slug: "psiquantum"
+    domain: "psiquantum.com"
+    focus: "quantum_software"
+    notes: "Fault-tolerant photonic architecture, quantum SDKs and systems software."
+
+  - name: "Xanadu"
+    ats_provider: "hibob"  # ingest-only: apply by hand (form host not approved)
+    slug: "xanadu"
+    domain: "xanadu.ai"
+    focus: "quantum_software"
+    notes: "Creators of PennyLane (quantum differentiable programming), Strawberry Fields."
+
+  - name: "Zapata Quantum"
+    ats_provider: "rippling"  # ingest-only: apply by hand (form host not approved); relaunched in 2025 after Zapata AI closed
+    slug: "zapata-quantum"
+    domain: "zapataquantum.com"
+    focus: "quantum_software"
+    notes: "Industrial generative AI & quantum algorithms (Orquestra platform)."
+
+  - name: "Classiq Technologies"
+    ats_provider: "comeet"  # ingest-only: apply by hand. slug is "company uid:public widget token", both shown on classiq.io/careers
+    slug: "F7.008:7F82FD01FE03FC037C87F87F82FD017E847B8"
+    domain: "classiq.io"
+    focus: "quantum_software"
+    notes: "Quantum algorithm design platform, high-level synthesis and compilation."
+
+  - name: "Algorithmiq"
+    enabled: false  # slug not found on Greenhouse/Lever/Ashby; use JobSpy or the careers page
+    ats_provider: "ashby"
+    slug: "algorithmiq"
+    domain: "algorithmiq.pro"
+    focus: "algorithms"
+    notes: "Quantum algorithms for life sciences and noise mitigation (Aurora)."
+
+  - name: "Riverlane"
+    ats_provider: "greenhouse"
+    slug: "riverlane"
+    domain: "riverlane.com"
+    focus: "quantum_software"
+    notes: "Quantum Error Correction (QEC) operating systems and decoders (Deltaflow)."
+
+  - name: "QC Ware"
+    enabled: false  # slug not found on Greenhouse/Lever/Ashby; use JobSpy or the careers page
+    ats_provider: "lever"
+    slug: "qcware"
+    domain: "qcware.com"
+    focus: "quantum_software"
+    notes: "Enterprise quantum software (Forge) and quantum machine learning."
+
+  - name: "Q-CTRL"
+    ats_provider: "lever"
+    slug: "q-ctrl"
+    domain: "q-ctrl.com"
+    focus: "quantum_software"
+    notes: "Quantum firmware, error mitigation software (Fire Opal) and infrastructure."
+
+  - name: "D-Wave Systems"
+    enabled: false  # slug not found on Greenhouse/Lever/Ashby; use JobSpy or the careers page
+    ats_provider: "greenhouse"
+    slug: "dwavesys"
+    domain: "dwavesys.com"
+    focus: "quantum_software"
+    notes: "Quantum annealing & gate-model cloud APIs (Ocean SDK)."
+  - name: "Atom Computing"
+    ats_provider: "lever"
+    slug: "atomcomputing"
+    domain: "atom-computing.com"
+    focus: "quantum_software"
+    notes: "Neutral-atom quantum computers; control software and systems."
+  - name: "Multiverse Computing"
+    ats_provider: "ashby"
+    slug: "multiverse"
+    domain: "multiversecomputing.com"
+    focus: "algorithms"
+    notes: "Quantum and AI software for finance and industry."
+
+  - name: "Silicon Quantum Computing"
+    ats_provider: "greenhouse"
+    slug: "sqc"
+    domain: "sqc.com"
+    focus: "quantum_software"
+    notes: "Full-stack silicon qubit quantum computer; Sydney-based, some remote roles."
+
+  - name: "Kipu Quantum"
+    ats_provider: "personio"
+    slug: "kipu-quantum"
+    domain: "kipu-quantum.com"
+    focus: "quantum_software"
+    notes: "Quantum-centric intelligence platform; Berlin/Remote. Personio XML feed."
+
+  # ---------------------------------------------------------------------------
+  # Remote TypeScript / Angular employers that hire in Europe or worldwide.
+  # Chosen by probing each public board for remote postings that mention TypeScript or Angular and
+  # whose location is global or an EU country (a US-only remote role would need a visa). Large
+  # boards: the ranker screens them, so most postings end up IGNORED.
+  # ---------------------------------------------------------------------------
+  - name: "Canonical"
+    ats_provider: "greenhouse"
+    slug: "canonical"
+    domain: "canonical.com"
+    focus: "frontend_typescript"
+    notes: "Ubuntu publisher; many 'Home based - Worldwide' engineering roles, TypeScript and Python."
+  - name: "Supabase"
+    ats_provider: "ashby"
+    slug: "supabase"
+    domain: "supabase.com"
+    focus: "frontend_typescript"
+    notes: "Open-source Postgres platform; global remote, TypeScript and React."
+  - name: "Grafana Labs"
+    ats_provider: "greenhouse"
+    slug: "grafanalabs"
+    domain: "grafana.com"
+    focus: "frontend_typescript"
+    notes: "Observability; remote roles in Europe, TypeScript and React frontend teams."
+  - name: "Dropbox"
+    ats_provider: "greenhouse"
+    slug: "dropbox"
+    domain: "dropbox.com"
+    focus: "frontend_typescript"
+    notes: "Remote full-stack roles in Europe, TypeScript."
+  - name: "GitLab"
+    ats_provider: "greenhouse"
+    slug: "gitlab"
+    domain: "gitlab.com"
+    focus: "frontend_typescript"
+    notes: "All-remote company; some EMEA roles, TypeScript and Vue."
+  - name: "Affirm"
+    ats_provider: "greenhouse"
+    slug: "affirm"
+    domain: "affirm.com"
+    focus: "frontend_typescript"
+    notes: "Fintech; remote roles in Spain, TypeScript frontend and mobile."
+  - name: "Anyone AI"
+    ats_provider: "ashby"
+    slug: "anyone-ai"
+    domain: "anyoneai.com"
+    focus: "frontend_typescript"
+    notes: "LATAM remote engineering roles, including Argentina; Python and platform work."
+
+  # ---------------------------------------------------------------------------
+  # Remote web-engineering employers found by probing public boards for remote roles
+  # (worldwide, Americas, or a single country, which the profile accepts for remote work).
+  # ---------------------------------------------------------------------------
+  - {name: "Mozilla", ats_provider: "greenhouse", slug: "mozilla", domain: "mozilla.org", focus: "frontend_typescript", notes: "Remote roles in many countries; web platform and Firefox."}
+  - {name: "Railway", ats_provider: "ashby", slug: "railway", domain: "railway.com", focus: "frontend_typescript", notes: "Global remote; TypeScript product engineering."}
+  - {name: "Resend", ats_provider: "ashby", slug: "resend", domain: "resend.com", focus: "frontend_typescript", notes: "Americas remote; TypeScript developer tools."}
+  - {name: "Linear", ats_provider: "ashby", slug: "linear", domain: "linear.app", focus: "frontend_typescript", notes: "Remote in Europe and North America; TypeScript."}
+  - {name: "Netlify", ats_provider: "greenhouse", slug: "netlify", domain: "netlify.com", focus: "frontend_typescript", notes: "Remote; web platform."}
+  - {name: "Wikimedia Foundation", ats_provider: "greenhouse", slug: "wikimedia", domain: "wikimediafoundation.org", focus: "frontend_typescript", notes: "Remote worldwide, some contract roles."}
+  - {name: "Temporal", ats_provider: "ashby", slug: "temporal", domain: "temporal.io", focus: "frontend_typescript", notes: "Remote; TypeScript SDKs and cloud."}
+  - {name: "Cohere", ats_provider: "ashby", slug: "cohere", domain: "cohere.com", focus: "frontend_typescript", notes: "Remote in Canada, US and UK; full-stack on AI products."}
+  - {name: "LiveKit", ats_provider: "ashby", slug: "livekit", domain: "livekit.io", focus: "frontend_typescript", notes: "Remote North America; real-time and agents SDKs."}
+  - {name: "Vanta", ats_provider: "ashby", slug: "vanta", domain: "vanta.com", focus: "frontend_typescript", notes: "Remote US and Ireland; TypeScript full-stack."}
+  - {name: "Sanity", ats_provider: "ashby", slug: "sanity", domain: "sanity.io", focus: "frontend_typescript", notes: "Remote US and Europe; TypeScript content platform."}
+  - {name: "n8n", ats_provider: "ashby", slug: "n8n", domain: "n8n.io", focus: "frontend_typescript", notes: "Remote Europe; TypeScript, Node.js and Vue."}
+  - {name: "Twilio", ats_provider: "greenhouse", slug: "twilio", domain: "twilio.com", focus: "frontend_typescript", notes: "Remote in several countries."}
+  - {name: "LangChain", ats_provider: "ashby", slug: "langchain", domain: "langchain.com", focus: "frontend_typescript", notes: "Remote US; TypeScript frontend for AI observability."}
+
+  # Round 2 (2026-11-21): boards with remote web roles, probed the same way.
+  - {name: "Notion", ats_provider: "ashby", slug: "notion", domain: "notion.so", focus: "frontend_typescript", notes: "Remote roles in the US and Europe."}
+  - {name: "Sentry", ats_provider: "ashby", slug: "sentry", domain: "sentry.io", focus: "frontend_typescript", notes: "Remote; TypeScript and Python."}
+  - {name: "Render", ats_provider: "ashby", slug: "render", domain: "render.com", focus: "frontend_typescript", notes: "Remote US; product engineering all levels."}
+  - {name: "Plaid", ats_provider: "ashby", slug: "plaid", domain: "plaid.com", focus: "frontend_typescript", notes: "Remote roles; fintech APIs."}
+  - {name: "Tailscale", ats_provider: "greenhouse", slug: "tailscale", domain: "tailscale.com", focus: "frontend_typescript", notes: "Remote."}
+  - {name: "Honeycomb", ats_provider: "greenhouse", slug: "honeycomb", domain: "honeycomb.io", focus: "frontend_typescript", notes: "Remote US; observability."}
+  - {name: "Nubank", ats_provider: "ashby", slug: "nubank", domain: "nubank.com.br", focus: "frontend_typescript", notes: "LATAM; some remote roles."}
+  - {name: "Jobber", ats_provider: "ashby", slug: "jobber", domain: "getjobber.com", focus: "frontend_typescript", notes: "Remote Canada."}
+  - {name: "Smartsheet", ats_provider: "greenhouse", slug: "smartsheet", domain: "smartsheet.com", focus: "frontend_typescript", notes: "Remote US full-stack."}
+  - {name: "Webflow", ats_provider: "ashby", slug: "webflow", domain: "webflow.com", focus: "frontend_typescript", notes: "Remote, including Argentina."}
+  - {name: "Coder", ats_provider: "ashby", slug: "coder", domain: "coder.com", focus: "frontend_typescript", notes: "Remote Europe and Americas; TypeScript and Go."}
+  - {name: "ClickUp", ats_provider: "ashby", slug: "clickup", domain: "clickup.com", focus: "frontend_typescript", notes: "Remote Europe frontend."}
+  - {name: "CircleCI", ats_provider: "greenhouse", slug: "circleci", domain: "circleci.com", focus: "frontend_typescript", notes: "Remote US and Canada."}
+  - {name: "Airtm", ats_provider: "lever", slug: "airtm", domain: "airtm.com", focus: "frontend_typescript", notes: "LATAM remote; Node and React."}
+  - {name: "Mux", ats_provider: "ashby", slug: "mux", domain: "mux.com", focus: "frontend_typescript", notes: "Remote US full-stack."}
+  - {name: "PlanetScale", ats_provider: "greenhouse", slug: "planetscale", domain: "planetscale.com", focus: "frontend_typescript", notes: "Remote."}
+  - {name: "Bitwarden", ats_provider: "greenhouse", slug: "bitwarden", domain: "bitwarden.com", focus: "frontend_typescript", notes: "Remote; TypeScript clients."}
+  - {name: "Brave", ats_provider: "greenhouse", slug: "brave", domain: "brave.com", focus: "frontend_typescript", notes: "Remote."}
+  - {name: "Bugcrowd", ats_provider: "greenhouse", slug: "bugcrowd", domain: "bugcrowd.com", focus: "frontend_typescript", notes: "Remote US full-stack."}
+  - {name: "Calendly", ats_provider: "greenhouse", slug: "calendly", domain: "calendly.com", focus: "frontend_typescript", notes: "Remote US full-stack."}
+  - {name: "Universal Quantum", ats_provider: "workable", slug: "universalquantum", domain: "", focus: "discovered", notes: "Found by ats_prober (38 open postings)."}
+  - {name: "Terra Quantum", ats_provider: "greenhouse", slug: "terraquantum", domain: "", focus: "discovered", notes: "Found by ats_prober (5 open postings)."}
+  - {name: "Qblox", ats_provider: "recruitee", slug: "qblox", domain: "", focus: "discovered", notes: "Found by ats_prober (21 open postings)."}
+  - {name: "Stripe", ats_provider: "greenhouse", slug: "stripe", domain: "", focus: "discovered", notes: "Found by ats_prober (768 open postings, 2 remote software)."}
+  - {name: "Nova Credit", ats_provider: "greenhouse", slug: "novacredit", domain: "", focus: "discovered", notes: "Found by ats_prober (6 open postings, 2 remote software)."}
+  - {name: "Swayable", ats_provider: "greenhouse", slug: "swayable", domain: "", focus: "discovered", notes: "Found by ats_prober (16 open postings, 1 remote software)."}
+  - {name: "Postscript", ats_provider: "greenhouse", slug: "postscript", domain: "", focus: "discovered", notes: "Found by ats_prober (6 open postings, 3 remote software)."}
+  - {name: "Alpaca", ats_provider: "greenhouse", slug: "alpaca", domain: "", focus: "discovered", notes: "Found by ats_prober (70 open postings, 25 remote software)."}
+  - {name: "Attain", ats_provider: "greenhouse", slug: "attain", domain: "", focus: "discovered", notes: "Found by ats_prober (14 open postings, 1 remote software)."}
+  - {name: "Flex", ats_provider: "greenhouse", slug: "flex", domain: "", focus: "discovered", notes: "Found by ats_prober (38 open postings, 2 remote software)."}
+  - {name: "Amplitude", ats_provider: "ashby", slug: "amplitude", domain: "", focus: "discovered", notes: "Found by ats_prober (47 open postings, 2 remote software)."}
+  - {name: "ClassDojo", ats_provider: "ashby", slug: "classdojo", domain: "", focus: "discovered", notes: "Found by ats_prober (13 open postings, 2 remote software)."}
+  - {name: "CaptivateIQ", ats_provider: "lever", slug: "captivateiq", domain: "", focus: "discovered", notes: "Found by ats_prober (21 open postings, 4 remote software)."}
+  - {name: "Modern Treasury", ats_provider: "ashby", slug: "moderntreasury", domain: "", focus: "discovered", notes: "Found by ats_prober (6 open postings, 1 remote software)."}
+  - {name: "RevenueCat", ats_provider: "ashby", slug: "revenuecat", domain: "", focus: "discovered", notes: "Found by ats_prober (10 open postings, 2 remote software)."}
+  - {name: "TRM Labs", ats_provider: "ashby", slug: "trm-labs", domain: "", focus: "discovered", notes: "Found by ats_prober (114 open postings, 1 remote software)."}
+  - {name: "Curri", ats_provider: "ashby", slug: "curri", domain: "", focus: "discovered", notes: "Found by ats_prober (34 open postings, 1 remote software)."}
+  - {name: "Deepnote", ats_provider: "ashby", slug: "deepnote", domain: "", focus: "discovered", notes: "Found by ats_prober (3 open postings, 1 remote software)."}
+  - {name: "PostHog", ats_provider: "ashby", slug: "posthog", domain: "", focus: "discovered", notes: "Found by ats_prober (10 open postings, 2 remote software)."}
+  - {name: "Roboflow", ats_provider: "ashby", slug: "roboflow", domain: "", focus: "discovered", notes: "Found by ats_prober (38 open postings, 9 remote software)."}
+  - {name: "Lightdash", ats_provider: "ashby", slug: "lightdash", domain: "", focus: "discovered", notes: "Found by ats_prober (3 open postings, 1 remote software)."}
+  - {name: "SpruceID", ats_provider: "ashby", slug: "spruceid", domain: "", focus: "discovered", notes: "Found by ats_prober (8 open postings, 1 remote software)."}
+  - {name: "Smartcuts", ats_provider: "lever", slug: "smartcuts", domain: "", focus: "discovered", notes: "Found by ats_prober (2 open postings, 1 remote software)."}
+  - {name: "FlutterFlow", ats_provider: "ashby", slug: "flutterflow", domain: "", focus: "discovered", notes: "Found by ats_prober (3 open postings, 1 remote software)."}
+  - {name: "Tavus", ats_provider: "ashby", slug: "tavus", domain: "", focus: "discovered", notes: "Found by ats_prober (19 open postings, 3 remote software)."}
+  - {name: "Tailor", ats_provider: "ashby", slug: "tailor", domain: "", focus: "discovered", notes: "Found by ats_prober (54 open postings, 1 remote software)."}
+  - {name: "Eloquent AI", ats_provider: "ashby", slug: "eloquentai", domain: "", focus: "discovered", notes: "Found by ats_prober (13 open postings, 4 remote software)."}
+  - {name: "Reacher", ats_provider: "ashby", slug: "reacher", domain: "", focus: "discovered", notes: "Found by ats_prober (19 open postings, 5 remote software)."}
+  - {name: "Technergetics", ats_provider: "greenhouse", slug: "technergetics", domain: "", focus: "discovered", notes: "Found by ats_prober (5 open postings, 1 remote software)."}
+  - {name: "Maybell Quantum", ats_provider: "greenhouse", slug: "maybellquantum", domain: "maybellquantum.com", focus: "quantum", notes: "Added by hand (board name Maybell Quantum Industries, 26 postings Nov 2026, mostly cryogenics hardware in Denver/Singapore/Helsinki)."}
+  - {name: "D-Wave", ats_provider: "rippling", slug: "d-wave-quantum", domain: "dwavequantum.com", focus: "quantum", notes: "Employer apply link on qubitsok (54 postings, 3 remote software, Nov 2026)."}
+  - {name: "QuEra Computing", ats_provider: "greenhouse", slug: "queracomputinginc", domain: "quera.com", focus: "quantum", notes: "Employer apply link on qubitsok (79 postings, Nov 2026)."}
+  - {name: "Alice & Bob", ats_provider: "lever", slug: "alice-bob", domain: "alice-bob.com", focus: "quantum", notes: "Employer apply link on qubitsok (48 postings, Nov 2026)."}
+  - {name: "C12 Quantum Electronics", ats_provider: "lever", slug: "c12qe", domain: "c12qe.com", focus: "quantum", notes: "Employer apply link on qubitsok (5 postings, Nov 2026)."}
+  - {name: "Logiqal", ats_provider: "ashby", slug: "logiqal", domain: "", focus: "quantum", notes: "Employer apply link on qubitsok (9 postings, Nov 2026)."}
+  - {name: "eleQtron", ats_provider: "recruitee", slug: "eleqtron", domain: "eleqtron.com", focus: "quantum", notes: "Employer apply link on qubitsok (10 postings, Nov 2026)."}
+  - {name: "HRL Laboratories", ats_provider: "lever", slug: "dodmg", domain: "hrl.com", focus: "quantum", notes: "Employer apply link on qubitsok (30 postings, Nov 2026); US defense lab, roles likely need US clearance."}
+  - {name: "Zurich Instruments", ats_provider: "lever", slug: "zurichinstruments", domain: "zhinst.com", focus: "quantum", notes: "Found by ats_prober from qubitsok employers (10 postings)."}
+  - {name: "Quantum Motion", ats_provider: "personio", slug: "quantummotion", domain: "quantummotion.tech", focus: "quantum", notes: "Found by ats_prober from qubitsok employers (19 postings)."}
+  - {name: "Quandela", ats_provider: "workable", slug: "quandela", domain: "quandela.com", focus: "quantum", notes: "Found by ats_prober from qubitsok employers (59 postings)."}
+  - {name: "QuantWare", ats_provider: "ashby", slug: "quantware", domain: "quantware.com", focus: "quantum", notes: "Found by ats_prober from qubitsok employers (33 postings)."}
+  - {name: "Quobly", ats_provider: "recruitee", slug: "quobly", domain: "quobly.io", focus: "quantum", notes: "Found by ats_prober from qubitsok employers (13 postings)."}
+  - {name: "QuantumDiamonds", ats_provider: "ashby", slug: "quantumdiamonds", domain: "", focus: "quantum", notes: "Found by ats_prober from qubitsok employers (20 postings)."}
+  - {name: "Oratomic", ats_provider: "ashby", slug: "oratomic", domain: "", focus: "quantum", notes: "Found by ats_prober from qubitsok employers (18 postings)."}
+  - {name: "Swabian Instruments", ats_provider: "recruitee", slug: "swabianinstruments", domain: "swabianinstruments.com", focus: "quantum", notes: "Found by ats_prober from qubitsok employers (6 postings)."}
+  - {name: "QphoX", ats_provider: "greenhouse", slug: "qphox", domain: "qphox.eu", focus: "quantum", notes: "Found by ats_prober from qubitsok employers (5 postings)."}
+  - {name: "Aqarios", ats_provider: "aqarios", slug: "aqarios", domain: "aqarios.com", focus: "quantum", notes: "Own careers site careers.aqarios.com, apply host approved by the user (Nov 2026). Remote only within Germany; Working Student roles need German enrollment."}
+  - {name: "Cribl", ats_provider: "greenhouse", slug: "cribl", domain: "", focus: "discovered", notes: "Found by ats_prober (77 open postings, 5 remote software)."}
+  - {name: "Airbnb", ats_provider: "greenhouse", slug: "airbnb", domain: "", focus: "discovered", notes: "Found by ats_prober (201 open postings, 3 remote software)."}
+  - {name: "Aligned Labs", ats_provider: "ashby", slug: "aligned", domain: "", focus: "discovered", notes: "Found by ats_prober (3 open postings, 1 remote software)."}
+  - {name: "ZoomInfo Technologies", ats_provider: "greenhouse", slug: "zoominfo", domain: "", focus: "discovered", notes: "Found by ats_prober (92 open postings, 2 remote software)."}
+  - {name: "ASG Company", ats_provider: "greenhouse", slug: "asg", domain: "", focus: "discovered", notes: "Found by ats_prober (8 open postings, 3 remote software)."}
+  - {name: "Alternative Payments", ats_provider: "ashby", slug: "alternativepayments", domain: "", focus: "discovered", notes: "Found by ats_prober (10 open postings, 2 remote software)."}
+  - {name: "Binance", ats_provider: "greenhouse", slug: "binance", domain: "", focus: "discovered", notes: "Found by ats_prober (222 open postings, 1 remote software)."}
+  - {name: "Coderio", ats_provider: "lever", slug: "coderio", domain: "", focus: "discovered", notes: "Found by ats_prober (41 open postings, 1 remote software)."}
+  - {name: "Discord", ats_provider: "greenhouse", slug: "discord", domain: "", focus: "discovered", notes: "Found by ats_prober (30 open postings, 1 remote software)."}
+  - {name: "Docplanner", ats_provider: "ashby", slug: "docplanner", domain: "", focus: "discovered", notes: "Found by ats_prober (39 open postings, 7 remote software)."}
+  - {name: "DualEntry", ats_provider: "ashby", slug: "dualentry", domain: "", focus: "discovered", notes: "Found by ats_prober (67 open postings, 1 remote software)."}
+  - {name: "EWOR", ats_provider: "greenhouse", slug: "ewor", domain: "", focus: "discovered", notes: "Found by ats_prober (417 open postings, 10 remote software)."}
+  - {name: "Extend", ats_provider: "greenhouse", slug: "extend", domain: "", focus: "discovered", notes: "Found by ats_prober (13 open postings, 3 remote software)."}
+  - {name: "Lithic", ats_provider: "greenhouse", slug: "lithic", domain: "", focus: "discovered", notes: "Found by ats_prober (13 open postings, 5 remote software)."}
+  - {name: "Newsweek", ats_provider: "greenhouse", slug: "newsweek", domain: "", focus: "discovered", notes: "Found by ats_prober (27 open postings, 3 remote software)."}
+  - {name: "Oscilar", ats_provider: "ashby", slug: "oscilar", domain: "", focus: "discovered", notes: "Found by ats_prober (25 open postings, 8 remote software)."}
+  - {name: "Ping Identity", ats_provider: "greenhouse", slug: "pingidentity", domain: "", focus: "discovered", notes: "Found by ats_prober (66 open postings, 1 remote software)."}
+  - {name: "Ritual", ats_provider: "greenhouse", slug: "ritual", domain: "", focus: "discovered", notes: "Found by ats_prober (15 open postings, 10 remote software)."}
+  - {name: "Sphinx Defense", ats_provider: "greenhouse", slug: "sphinxdefense", domain: "", focus: "discovered", notes: "Found by ats_prober (18 open postings, 3 remote software)."}
+  - {name: "TeamSnap", ats_provider: "lever", slug: "teamsnap", domain: "", focus: "discovered", notes: "Found by ats_prober (8 open postings, 4 remote software)."}
+  - {name: "Wrike", ats_provider: "greenhouse", slug: "wrike", domain: "", focus: "discovered", notes: "Found by ats_prober (59 open postings, 1 remote software)."}
+  - {name: "vCluster Labs", ats_provider: "ashby", slug: "vclusterlabs", domain: "", focus: "discovered", notes: "Found by ats_prober (36 open postings, 7 remote software)."}
+  - {name: "Taktile", ats_provider: "ashby", slug: "taktile", domain: "", focus: "discovered", notes: "Found by ats_prober (39 open postings, 9 remote software)."}
+  - {name: "Gigs", ats_provider: "ashby", slug: "gigs", domain: "", focus: "discovered", notes: "Found by ats_prober (41 open postings, 6 remote software)."}
+  - {name: "Invopop", ats_provider: "ashby", slug: "invopop", domain: "", focus: "discovered", notes: "Found by ats_prober (2 open postings, 2 remote software)."}

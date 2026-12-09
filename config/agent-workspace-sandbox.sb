@@ -1,0 +1,56 @@
+;; macOS sandbox profile — workspace-confined agent session.
+;; Used by tools/dev_agent.sh (Mode B) and tools/sandboxed_run.sh.
+;;
+;; Parameters passed at invocation time:
+;;   ROOT              — absolute path to the project root
+;;   A1, A2, A3        — the three parent directories of ROOT (must be stat-able to traverse)
+;;   PROFILE_YAML      — ROOT/profile/master_profile.yaml  (PII — always denied)
+;;   DB_PATH           — ROOT/job_search.db                (PII — always denied)
+;;   DB_SHM            — ROOT/job_search.db-shm            (PII — always denied)
+;;   DB_WAL            — ROOT/job_search.db-wal            (PII — always denied)
+;;   BACKUPS_DIR       — ROOT/backups/                     (PII — always denied)
+;;   APPLICATIONS_DIR  — ROOT/documents/applications/      (PII — always denied)
+;;   ENV_FILE          — ROOT/.env                         (secrets — always denied)
+;;
+;; What this enforces:
+;;   - Full read/write access within ROOT, except the six PII/secret paths above.
+;;   - No access to anything else under /Users or /Volumes (dotfiles, SSH keys, etc.).
+;;   - Network: loopback only. The process can call 127.0.0.1:11434 (Ollama API)
+;;     and local sockets, but cannot reach the internet.
+
+(version 1)
+(allow default)
+
+;; ── Filesystem ───────────────────────────────────────────────────────────────
+
+;; Block all of /Users and /Volumes by default.
+(deny file-read* file-write* (subpath "/Users"))
+(deny file-read* file-write* (subpath "/Volumes"))
+
+;; Allow traversal metadata on parent directories up to ROOT.
+(allow file-read-metadata
+  (literal "/Users")
+  (literal (param "A1"))
+  (literal (param "A2"))
+  (literal (param "A3")))
+
+;; Allow full access within the project directory…
+(allow file-read* file-write* (subpath (param "ROOT")))
+
+;; …except these PII / secret paths. More-specific rules override the subpath above.
+(deny file-read* file-write* (literal (param "PROFILE_YAML")))
+(deny file-read* file-write* (literal (param "DB_PATH")))
+(deny file-read* file-write* (literal (param "DB_SHM")))
+(deny file-read* file-write* (literal (param "DB_WAL")))
+(deny file-read* file-write* (subpath  (param "BACKUPS_DIR")))
+(deny file-read* file-write* (subpath  (param "APPLICATIONS_DIR")))
+(deny file-read* file-write* (literal  (param "ENV_FILE")))
+
+;; ── Network ───────────────────────────────────────────────────────────────────
+
+;; Block all outbound network. Allow only loopback (Ollama API on 11434).
+(deny network*)
+(allow network-bind    (local ip "localhost:*"))
+(allow network-inbound (local ip "localhost:*"))
+(allow network-outbound (remote ip "localhost:*"))
+(allow network* (local unix-socket) (remote unix-socket))

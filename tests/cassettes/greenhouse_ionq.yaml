@@ -1,0 +1,92 @@
+interactions:
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/json
+      Accept-Encoding:
+      - gzip, deflate
+      Connection:
+      - keep-alive
+      User-Agent:
+      - Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML,
+        like Gecko) Chrome/128.0.0.0 Safari/537.36
+    method: GET
+    uri: https://boards-api.greenhouse.io/v1/boards/ionq/jobs?content=true
+  response:
+    body:
+      string: '{"jobs": [{"absolute_url": "https://ionq.com/job?gh_jid=6005910004",
+        "data_compliance": [{"type": "gdpr", "requires_consent": false, "requires_processing_consent":
+        false, "requires_retention_consent": false, "retention_period": null, "demographic_data_consent_applies":
+        false}], "internal_job_id": 5158706004, "location": {"name": "Broomfield,
+        Colorado, United States"}, "metadata": [{"id": 9626277004, "name": "Division",
+        "value": "Engineering & Technology", "value_type": "single_select"}], "id":
+        6005910004, "updated_at": "2026-11-19T13:05:58-05:00", "requisition_id": "1621",
+        "title": "Chief Architect - Optical Communication Terminals", "company_name":
+        "IonQ", "first_published": "2026-05-26T12:45:36-04:00", "language": "en",
+        "application_deadline": null, "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;&lt;strong&gt;About
+        IonQ:&amp;nbsp;&lt;/strong&gt;&lt;strong&gt;&lt;br&gt;&lt;/strong&gt;&lt;/p&gt;\n&lt;p&gt;&lt;u&gt;&lt;a
+        href=&quot;https://cts.businesswire.com/ct/CT?id=smartlink&amp;amp;url=https%3A%2F%2Fionq.com%2F&amp;amp;esheet=54451094&amp",
+        "departments": [{"id": 4120740004, "name": "Skyloom", "child_ids": [], "parent_id":
+        4122432004}], "offices": [{"id": 4092367004, "name": "Broomfield, Colorado",
+        "location": "Broomfield, Colorado, United States", "child_ids": [], "parent_id":
+        4114580004}], "ai_disclaimer": null, "include_ai_disclaimer": null, "ai_opt_out_request_url":
+        "http://app4.greenhouse.io/ai_opt_out_request/job_post/6005910004/ai_opt_out"},
+        {"absolute_url": "https://ionq.com/job?gh_jid=6223597004", "data_compliance":
+        [{"type": "gdpr", "requires_consent": false, "requires_processing_consent":
+        false, "requires_retention_consent": false, "retention_period": null, "demographic_data_consent_applies":
+        false}], "internal_job_id": 5228571004, "location": {"name": "Louisville,
+        Colorado, United States"}, "metadata": [{"id": 9626277004, "name": "Division",
+        "value": "Engineering & Technology", "value_type": "single_select"}], "id":
+        6223597004, "updated_at": "2026-11-20T12:52:11-05:00", "requisition_id": "1957",
+        "title": "Component Test Engineer", "company_name": "IonQ", "first_published":
+        "2026-10-13T18:54:32-04:00", "language": "en", "application_deadline": null,
+        "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;&lt;strong&gt;About
+        IonQ:&amp;nbsp;&lt;/strong&gt;&lt;strong&gt;&lt;br&gt;&lt;/strong&gt;&lt;/p&gt;\n&lt;p&gt;&lt;u&gt;&lt;a
+        href=&quot;https://cts.businesswire.com/ct/CT?id=smartlink&amp;amp;url=https%3A%2F%2Fionq.com%2F&amp;amp;esheet=54451094&amp",
+        "departments": [{"id": 4126311004, "name": "Capella ", "child_ids": [], "parent_id":
+        4122432004}], "offices": [{"id": 4091111004, "name": "Louisville, Colorado",
+        "location": "Louisville, Colorado, United States", "child_ids": [], "parent_id":
+        4114580004}], "ai_disclaimer": null, "include_ai_disclaimer": null, "ai_opt_out_request_url":
+        "http://app4.greenhouse.io/ai_opt_out_request/job_post/6223597004/ai_opt_out"},
+        {"absolute_url": "https://ionq.com/job?gh_jid=6228194004", "data_compliance":
+        [{"type": "gdpr", "requires_consent": false, "requires_processing_consent":
+        false, "requires_retention_consent": false, "retention_period": null, "demographic_data_consent_applies":
+        false}], "internal_job_id": 5230057004, "location": {"name": "Oxford, England,
+        United Kingdom"}, "metadata": [{"id": 9626277004, "name": "Division", "value":
+        "Engineering & Technology", "value_type": "single_select"}], "id": 6228194004,
+        "updated_at": "2026-11-19T13:05:58-05:00", "requisition_id": "1973", "title":
+        "Cryo-CMOS Application Engineering Lead", "company_name": "IonQ", "first_published":
+        "2026-10-21T05:44:34-04:00", "language": "en", "application_deadline": null,
+        "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;&lt;strong&gt;About
+        IonQ:&amp;nbsp;&lt;/strong&gt;&lt;strong&gt;&lt;br&gt;&lt;/strong&gt;&lt;/p&gt;\n&lt;p&gt;&lt;u&gt;&lt;a
+        href=&quot;https://cts.businesswire.com/ct/CT?id=smartlink&amp;amp;url=https%3A%2F%2Fionq.com%2F&amp;amp;esheet=54451094&amp",
+        "departments": [{"id": 4141553004, "name": "Compute - Engineering", "child_ids":
+        [], "parent_id": 4117415004}], "offices": [{"id": 4087992004, "name": "Oxford,
+        England, UK", "location": "Oxford, England, United Kingdom", "child_ids":
+        [], "parent_id": 4112325004}], "ai_disclaimer": null, "include_ai_disclaimer":
+        null, "ai_opt_out_request_url": "http://app4.greenhouse.io/ai_opt_out_request/job_post/6228194004/ai_opt_out"},
+        {"absolute_url": "https://ionq.com/job?gh_jid=6217192004", "data_compliance":
+        [{"type": "gdpr", "requires_consent": false, "requires_processing_consent":
+        false, "requires_retention_consent": false, "retention_period": null, "demographic_data_consent_applies":
+        false}], "internal_job_id": 5225732004, "location": {"name": "Mumbai, Maharashtra,
+        India"}, "metadata": [{"id": 9626277004, "name": "Division", "value": "GTM",
+        "value_type": "single_select"}], "id": 6217192004, "updated_at": "2026-11-19T13:05:58-05:00",
+        "requisition_id": "1941", "title": "Customer Success Engineer - Technical
+        Support", "company_name": "IonQ", "first_published": "2026-10-23T12:26:39-04:00",
+        "language": "en", "application_deadline": null, "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;&lt;strong&gt;About
+        IonQ:&amp;nbsp;&lt;/strong&gt;&lt;strong&gt;&lt;br&gt;&lt;/strong&gt;&lt;/p&gt;\n&lt;p&gt;&lt;u&gt;&lt;a
+        href=&quot;https://cts.businesswire.com/ct/CT?id=smartlink&amp;amp;url=https%3A%2F%2Fionq.com%2F&amp;amp;esheet=54451094&amp",
+        "departments": [{"id": 4117986004, "name": "GTM - Customer Success", "child_ids":
+        [], "parent_id": 4017022004}], "offices": [{"id": 4091109004, "name": "India",
+        "location": "Mumbai, Maharashtra, India", "child_ids": [], "parent_id": 4112323004}],
+        "ai_disclaimer": null, "include_ai_disclaimer": null, "ai_opt_out_request_url":
+        "http://app4.greenhouse.io/ai_opt_out_request/job_post/6217192004/ai_opt_out"}],
+        "meta": {"total": 111}}'
+    headers:
+      Content-Type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+version: 1

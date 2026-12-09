@@ -1,3 +1,8 @@
+> **AI agents:** This file is an upstream template — all `[PLACEHOLDER]` tokens are unfilled.
+> The candidate's real profile is in `profile/master_profile.yaml` (local, git-ignored).
+> Read that file for all candidate-specific work. Schema reference: `profile/master_profile.example.yaml`.
+> Project orientation: `PROJECT_CONTEXT.md`. Kiro steering: `.kiro/steering/`.
+
 # Job Application Assistant for [YOUR_NAME]
 
 <!-- SETUP: This file is populated by running /setup -->
@@ -91,6 +96,8 @@ automatically from your Languages table above - don't duplicate them here. -->
 - `cv/` - LaTeX CV variants (moderncv template, banking style)
 - `cover_letters/` - LaTeX cover letters (custom cover.cls template)
 - `.claude/skills/` - AI skill definitions for the application workflow
+- `tools/` - Automated pipeline (ingest, rank, tailor, HITL apply); see `.claude/skills/quantum-pipeline/SKILL.md`
+- `profile/master_profile.yaml` - Local, git-ignored candidate profile and screening `preferences:` (template: `profile/master_profile.example.yaml`)
 - `.agents/skills/` - Job portal CLIs copied in from community-portals (none shipped)
 
 ## Workflow for New Job Applications

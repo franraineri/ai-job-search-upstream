@@ -1,0 +1,11 @@
+{
+  "hooks": [
+    {
+      "name": "workspace-boundary",
+      "description": "Block file operations outside the project root and reads of PII/secret files.",
+      "event": "preToolUse",
+      "tools": ["read_file", "fs_write", "str_replace", "execute_bash"],
+      "script": ".kiro/hooks/workspace-boundary.sh"
+    }
+  ]
+}

@@ -1,0 +1,217 @@
+interactions:
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/json
+      Accept-Encoding:
+      - gzip, deflate
+      Connection:
+      - keep-alive
+      User-Agent:
+      - Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML,
+        like Gecko) Chrome/128.0.0.0 Safari/537.36
+    method: GET
+    uri: https://api.lever.co/v0/postings/rigetti?mode=json
+  response:
+    body:
+      string: '[{"additionalPlain": "As engineering leaders, we value diversity and
+        are committed to building a culture of inclusion to attract and engage innovative
+        thinkers. Our technology, meant to serve all of humanity, cannot succeed if
+        those who built it do not mirror the diversity of the communities we serve.
+        Applications from w", "additional": "<div>\n<div>As engineering leaders, we
+        value diversity and are committed to building a culture of inclusion to attract
+        and engage innovative thinkers. Our technology, meant to serve all of humanity,
+        cannot succeed if those who built it do not mirror the diversity of the communities
+        we serve. Applicat", "categories": {"commitment": "Full-time", "department":
+        "Systems & Services", "location": "Berkeley, CA or Fremont, CA", "team": "Infrastructure
+        Engineering", "allLocations": ["Berkeley, CA or Fremont, CA"]}, "createdAt":
+        1792024239245, "descriptionPlain": "About Us\nAt Rigetti, our mission is to
+        build the world\u2019s most powerful computers to solve the world\u2019s most
+        challenging problems. Rigetti is a pioneer in superconducting Qubits and full
+        stack quantum computing systems. In addition to introducing the first multi-chip
+        quantum processor, Rigetti has led", "description": "<div>\n<h2><strong>About
+        Us</strong></h2>\n<p>At Rigetti, our mission is to build the world\u2019s
+        most powerful computers to solve the world\u2019s most challenging problems.
+        Rigetti is a pioneer in superconducting Qubits and full stack quantum computing
+        systems. In addition to introducing the first multi-chip", "id": "4e731d11-c3d4-43fd-b292-966129e1bfc2",
+        "lists": [{"text": "Role Overview", "content": "<div>\n<p>As a Deployment
+        Infrastructure Engineer, you will own the deployment of Rigetti''s quantum&nbsp;systems
+        \u2013 on-premises at research institutions and partner sites around the world,
+        and on our&nbsp;cloud platform. You''ll be the technical point of contact
+        for each deployment, from site&nbsp;requ"}, {"text": "Key Responsibilities",
+        "content": "<div>\n<p><strong>Core Responsibilities:</strong></p>\n\n<li>Own
+        the process for Deployment of Rigetti''s quantum systems on both On-Premise
+        and Cloud Platforms \u2013 including on-site installation and commissioning
+        at customer and partner locations.</li>\n<li>Develop, optimize and deploy
+        Infrastructure requ"}, {"text": "Qualifications", "content": "<div>\n<p><strong>Qualifications</strong></p>\n\n<li>Bachelor''s
+        Degree in Computer Science or Computer Engineering, or equivalent experience.</li>\n<li>5+
+        years of relevant industry experience related to DevOps, Cloud, Site-Reliability&nbsp;Engineer,
+        field or deployment engineering, or HPC / research co"}], "salaryRange": {"min":
+        180000, "max": 230000, "currency": "USD", "interval": "per-year-salary"},
+        "salaryDescription": "<div>\n<div><em>Base Salary</em></div>\n<div>Rigetti
+        complies with all local and state regulations in regards to displaying salary
+        ranges. Final compensation for this role will be determined by various factors
+        such as a candidate\u2019s relevant work experience, skills, and geographic
+        location. Rigetti off", "salaryDescriptionPlain": "Base Salary\nRigetti complies
+        with all local and state regulations in regards to displaying salary ranges.
+        Final compensation for this role will be determined by various factors such
+        as a candidate\u2019s relevant work experience, skills, and geographic location.
+        Rigetti offers a full slate of benefits fr", "text": "Deployment Infrastructure
+        Engineer", "country": "US", "workplaceType": "hybrid", "opening": "", "openingPlain":
+        "", "descriptionBody": "<div>\n<h2><strong>About Us</strong></h2>\n<p>At Rigetti,
+        our mission is to build the world&rsquo;s most powerful computers to solve
+        the world&rsquo;s most challenging problems. Rigetti is a pioneer in superconducting
+        Qubits and full stack quantum computing systems. In addition to introducing
+        the firs", "descriptionBodyPlain": "About Us\nAt Rigetti, our mission is to
+        build the world\u2019s most powerful computers to solve the world\u2019s most
+        challenging problems. Rigetti is a pioneer in superconducting Qubits and full
+        stack quantum computing systems. In addition to introducing the first multi-chip
+        quantum processor, Rigetti has led", "hostedUrl": "https://jobs.lever.co/rigetti/4e731d11-c3d4-43fd-b292-966129e1bfc2",
+        "applyUrl": "https://jobs.lever.co/rigetti/4e731d11-c3d4-43fd-b292-966129e1bfc2/apply"},
+        {"additionalPlain": "As engineering leaders, we value diversity and are committed
+        to building a culture of inclusion to attract and engage innovative thinkers.
+        Our technology, meant to serve all of humanity, cannot succeed if those who
+        built it do not mirror the diversity of the communities we serve. Applications
+        from w", "additional": "<div>As engineering leaders, we value diversity and
+        are committed to building a culture of inclusion to attract and engage innovative
+        thinkers. Our technology, meant to serve all of humanity, cannot succeed if
+        those who built it do not mirror the diversity of the communities we serve.
+        Applications f", "categories": {"commitment": "Full-time", "department": "Fabrication",
+        "location": "Berkeley, CA", "team": "Equipment, Facilities & EHS", "allLocations":
+        ["Berkeley, CA"]}, "createdAt": 1791319592857, "descriptionPlain": "The Facilities
+        Coordinator is responsible for the day-to-day coordination and execution of
+        facilities operations to ensure a safe, compliant, clean, and efficient work
+        environment across the company''s office, laboratory, manufacturing, and support
+        spaces. This role independently manages maintenance ", "description": "<div>The
+        Facilities Coordinator is responsible for the day-to-day coordination and
+        execution of facilities operations to ensure a safe, compliant, clean, and
+        efficient work environment across the company''s office, laboratory, manufacturing,
+        and support spaces. This role independently manages mainten", "id": "b4a3fd1d-d81a-4bdd-9024-c3500b1acfd1",
+        "lists": [{"text": "Key Responsibilities", "content": "<div>\n<p><strong>Facilities
+        Operations</strong></p>\n\n<li>\n<p>Coordinate day-to-day facilities operations
+        across office, laboratory, manufacturing, and support spaces, adjusting priorities
+        as business needs change.</p>\n</li>\n<li>\n<p>Manage intake, prioritization,
+        and tracking of facilities service re"}, {"text": "Key Qualifications ", "content":
+        "<div>\n<p><strong>Experience</strong></p>\n<p>3\u20135 years of progressively
+        responsible experience in facilities coordination, building operations, property
+        management, or workplace services. Demonstrated experience independently managing
+        vendors and service providers, coordinating projects, and working "}, {"text":
+        "Desirable Qualifications ", "content": "<div>\n\n<li>\n<p>&nbsp;IFMA FMP,
+        CFM, or comparable facilities management certification.&nbsp;</p>\n</li>\n<li>\n<p>Demonstrated
+        experience acting as a site facilities lead or primary facilities point of
+        contact, independently resolving complex operational issues with limited management
+        oversight.</p>\n</"}], "salaryRange": {"min": 120000, "max": 145000, "currency":
+        "USD", "interval": "per-year-salary"}, "salaryDescription": "<div>\n<div><em>Base
+        Salary</em></div>\n<div>Rigetti complies with all local and state regulations
+        in regards to displaying salary ranges. Final compensation for this role will
+        be determined by various factors such as a candidate\u2019s relevant work
+        experience, skills, and geographic location. Rigetti off", "salaryDescriptionPlain":
+        "Base Salary\nRigetti complies with all local and state regulations in regards
+        to displaying salary ranges. Final compensation for this role will be determined
+        by various factors such as a candidate\u2019s relevant work experience, skills,
+        and geographic location. Rigetti offers a full slate of benefits fr", "text":
+        "Facilities Coordinator", "country": "US", "workplaceType": "onsite", "opening":
+        "", "openingPlain": "", "descriptionBody": "<div>The Facilities Coordinator
+        is responsible for the day-to-day coordination and execution of facilities
+        operations to ensure a safe, compliant, clean, and efficient work environment
+        across the company''s office, laboratory, manufacturing, and support spaces.
+        This role independently manages mainten", "descriptionBodyPlain": "The Facilities
+        Coordinator is responsible for the day-to-day coordination and execution of
+        facilities operations to ensure a safe, compliant, clean, and efficient work
+        environment across the company''s office, laboratory, manufacturing, and support
+        spaces. This role independently manages maintenance ", "hostedUrl": "https://jobs.lever.co/rigetti/b4a3fd1d-d81a-4bdd-9024-c3500b1acfd1",
+        "applyUrl": "https://jobs.lever.co/rigetti/b4a3fd1d-d81a-4bdd-9024-c3500b1acfd1/apply"},
+        {"additionalPlain": "As engineering leaders, we value diversity and are committed
+        to building a culture of inclusion to attract and engage innovative thinkers.
+        Our technology, meant to serve all of humanity, cannot succeed if those who
+        built it do not mirror the diversity of the communities we serve. Applications
+        from w", "additional": "<div><span style=\"font-size: 16px;\">As engineering
+        leaders, we value diversity and are committed to building a culture of inclusion
+        to attract and engage innovative thinkers. Our technology, meant to serve
+        all of humanity, cannot succeed if those who built it do not mirror the diversity
+        of the commu", "categories": {"commitment": "Full-time", "department": "QPU",
+        "location": "Berkeley, CA or Fremont, CA", "team": "QPU Engineering Operations",
+        "allLocations": ["Berkeley, CA or Fremont, CA"]}, "createdAt": 1788479645348,
+        "descriptionPlain": "About Rigetti\nRigetti Computing is building the world\u2019s
+        most powerful computers to help solve humanity\u2019s most pressing problems.
+        Our quantum computing technology has the potential to transform nearly every
+        industry over the coming decades. As a public company with deep roots in research
+        and engineer", "description": "<div>\n<h2><strong>About Rigetti</strong></h2>\n<p>Rigetti
+        Computing is building the world\u2019s most powerful computers to help solve
+        humanity\u2019s most pressing problems. Our quantum computing technology has
+        the potential to transform nearly every industry over the coming decades.
+        As a public company with ", "id": "0652d8b2-0c1c-419b-9737-9b78ab575a03",
+        "lists": [{"text": "What You''ll Be Doing", "content": "<div>\n\n<li>\n<p>Test,
+        validate, and debug custom RF control systems using advanced electronic test
+        equipment such as network analyzers, oscilloscopes, DMMs, and internally developed
+        tools</p>\n</li>\n<li>\n<p>Operate, monitor, and debug dilution refrigerators,
+        including cooldowns, steady-state operation"}, {"text": "What You Bring",
+        "content": "<div>\n\n<li>\n<p>Technical background in Physics, Engineering,
+        or a related field, or equivalent industrial experience (MS or PhD a plus)</p>\n</li>\n<li>\n<p>Strong
+        proficiency with general-purpose electronic test equipment (oscilloscopes,
+        network analyzers, multimeters, DC power supplies, etc.)</p>\n</l"}, {"text":
+        "Nice to Have", "content": "<div>\n\n<li>\n<p>Experience in field deployment
+        or on-site support roles at customer or partner facilities, particularly in
+        international settings</p>\n</li>\n<li>\n<p>Familiarity with import/export
+        logistics for scientific or electronic equipment</p>\n</li>\n<li>\n<p>Programming
+        or scripting experience in "}], "salaryRange": {"min": 115000, "max": 140000,
+        "currency": "USD", "interval": "per-year-salary"}, "salaryDescription": "<div>\n<div><em
+        style=\"font-size: 10px;\">Base Salary</em></div>\n<div><span style=\"font-size:
+        16px;\">Rigetti complies with all local and state regulations in regards to
+        displaying salary ranges. Final compensation for this role will be determined
+        by various factors such as a candidate\u2019s relevant work ", "salaryDescriptionPlain":
+        "Base Salary\nRigetti complies with all local and state regulations in regards
+        to displaying salary ranges. Final compensation for this role will be determined
+        by various factors such as a candidate\u2019s relevant work experience, skills,
+        and geographic location. Rigetti offers a full slate of benefits fr", "text":
+        "Field Engineer: Cryogenics & RF Hardware", "country": "US", "workplaceType":
+        "onsite", "opening": "", "openingPlain": "", "descriptionBody": "<div>\n<h2><strong>About
+        Rigetti</strong></h2>\n<p>Rigetti Computing is building the world&rsquo;s
+        most powerful computers to help solve humanity&rsquo;s most pressing problems.
+        Our quantum computing technology has the potential to transform nearly every
+        industry over the coming decades. As a public c", "descriptionBodyPlain":
+        "About Rigetti\nRigetti Computing is building the world\u2019s most powerful
+        computers to help solve humanity\u2019s most pressing problems. Our quantum
+        computing technology has the potential to transform nearly every industry
+        over the coming decades. As a public company with deep roots in research and
+        engineer", "hostedUrl": "https://jobs.lever.co/rigetti/0652d8b2-0c1c-419b-9737-9b78ab575a03",
+        "applyUrl": "https://jobs.lever.co/rigetti/0652d8b2-0c1c-419b-9737-9b78ab575a03/apply"},
+        {"additionalPlain": "WHY YOU SHOULD JOIN\u00a0\n- Opportunity to start on
+        the ground floor in Operations at a groundbreaking and disruptive company\n-
+        A high energy company that will challenge you on a daily basis\n- Ability
+        to leverage your background in your day to day work and build systems that
+        enable internal customers to ", "additional": "<div><strong>WHY YOU SHOULD
+        JOIN&nbsp;</strong></div>\n<div>- Opportunity to start on the ground floor
+        in Operations at a groundbreaking and disruptive company</div>\n<div>- A high
+        energy company that will challenge you on a daily basis</div>\n<div>- Ability
+        to leverage your background in your day to d", "categories": {"commitment":
+        "Full-time (Remote)", "location": "United States", "team": "General", "allLocations":
+        ["United States"]}, "createdAt": 1584038520309, "descriptionPlain": "Don''t
+        see an open position that fits your background? Apply here so we can keep
+        your resume on file for future opportunities!\n\u00a0\nOur recruiting team
+        will reach out to you for next steps if a team member is interested in learning
+        more about your background. All applications submitted through this link",
+        "description": "<div>Don''t see an open position that fits your background?
+        Apply here so we can keep your resume on file for future opportunities!</div>\n<div>&nbsp;</div>\n<div>Our
+        recruiting team will reach out to you for next steps if a team member is interested
+        in learning more about your background. All applicat", "id": "2ba95ee4-cb4f-4c9f-85a1-edbfdcf0bbb7",
+        "lists": [], "text": "Future Open Position", "country": "US", "workplaceType":
+        "hybrid", "opening": "", "openingPlain": "", "descriptionBody": "<div>Don''t
+        see an open position that fits your background? Apply here so we can keep
+        your resume on file for future opportunities!</div>\n<div>&nbsp;</div>\n<div>Our
+        recruiting team will reach out to you for next steps if a team member is interested
+        in learning more about your background. All applicat", "descriptionBodyPlain":
+        "Don''t see an open position that fits your background? Apply here so we can
+        keep your resume on file for future opportunities!\n\u00a0\nOur recruiting
+        team will reach out to you for next steps if a team member is interested in
+        learning more about your background. All applications submitted through this
+        link", "hostedUrl": "https://jobs.lever.co/rigetti/2ba95ee4-cb4f-4c9f-85a1-edbfdcf0bbb7",
+        "applyUrl": "https://jobs.lever.co/rigetti/2ba95ee4-cb4f-4c9f-85a1-edbfdcf0bbb7/apply"}]'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+    status:
+      code: 200
+      message: OK
+version: 1

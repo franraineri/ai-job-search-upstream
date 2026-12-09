@@ -1,4 +1,5 @@
 import shutil
+import os
 import subprocess
 import sys
 import tempfile
@@ -14,7 +15,8 @@ UPSTREAM_SLUG = "ai-job-search-dev/ai-job-search"
 
 def git(root: Path, *args: str) -> str:
     return subprocess.run(
-        ["git", *args], cwd=root, check=True, capture_output=True, text=True
+        ["git", *args], cwd=root, check=True, capture_output=True, text=True,
+        env={**os.environ, "GIT_EDITOR": "true"},  # "cherry-pick --continue" must not wait for an editor
     ).stdout
 
 

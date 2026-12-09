@@ -1,0 +1,15 @@
+# Role preset. Applied with: python3 tools/presets.py apply generic-it
+id: generic-it
+label: General software engineering
+description: 'Base preset when no specialty fits: broad software developer roles.'
+target_roles: [Software Engineer, Software Developer]
+search_terms: [Software Engineer, Software Developer, Junior Software Engineer, Remote Software Engineer, Python Developer,
+  Java Developer, JavaScript Developer]
+require_keywords: [software, developer, python, java, javascript, typescript]
+title_keywords: [software engineer, software developer, developer, python, java, javascript, typescript, backend, frontend,
+  full stack]
+himalayas_queries: [software engineer, python developer]
+domain_keywords: [software engineering, api, web application, microservices, testing, agile, ci/cd, cloud]
+skill_keywords: [python, java, javascript, typescript, sql, git, docker, aws, ci/cd, testing, rest api]
+rules:
+  hardware_lab: {mode: 'off'}

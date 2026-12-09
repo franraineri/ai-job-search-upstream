@@ -1,0 +1,17 @@
+# Role preset. Applied with: python3 tools/presets.py apply ml-ai
+id: ml-ai
+label: Machine learning / AI engineering
+description: Applied ML, LLM applications and MLOps.
+target_roles: [Machine Learning Engineer, AI Engineer, MLOps Engineer, LLM Engineer]
+search_terms: [Machine Learning Engineer, AI Engineer, MLOps Engineer, LLM Engineer, Applied AI Engineer, Python Machine Learning
+    Engineer, Generative AI Engineer]
+require_keywords: [machine learning, ml engineer, ai engineer, mlops, llm engineer, llm application, deep learning, generative
+    ai]
+title_keywords: [machine learning, ml engineer, ai engineer, mlops, llm engineer, llm developer, applied ai, data scientist]
+himalayas_queries: [machine learning engineer, ai engineer, llm]
+domain_keywords: [machine learning, deep learning, llm, pytorch, tensorflow, mlops, nlp, rag, fine-tuning, embeddings, model
+    serving, evaluation, generative ai, vector database]
+skill_keywords: [python, pytorch, tensorflow, scikit-learn, sql, docker, kubernetes, aws, git, ci/cd, fastapi, huggingface,
+  pandas]
+rules:
+  hardware_lab: {mode: 'off'}

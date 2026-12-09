@@ -1,0 +1,358 @@
+interactions:
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/json
+      Accept-Encoding:
+      - gzip, deflate
+      Connection:
+      - keep-alive
+      User-Agent:
+      - Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML,
+        like Gecko) Chrome/128.0.0.0 Safari/537.36
+    method: GET
+    uri: https://bunq.recruitee.com/api/offers/
+  response:
+    body:
+      string: '{"offers": [{"postal_code": null, "cover_image": null, "position":
+        1663, "dynamic_fields": [], "sharing_description": "At bunq, we\u2019re on
+        a mission to Make Life Easy for our users by creating the most user-centric
+        banking experience out there. Every email, push notification and in-app message
+        we send should feel like i", "experience_code": "experienced", "close_at":
+        null, "country_code": "NL", "options_cover_letter": "off", "options_title":
+        "off", "sharing_title": "Copywriter", "mailbox_email": "job.16oc8@bunq.recruitee.com",
+        "sharing_image": null, "open_questions": [{"id": 4514403, "position": 1, "options":
+        {}, "required": true, "body": "What country do you currently live in?", "kind":
+        "string", "translations": {"en": {"body": "What country do you currently live
+        in?"}}, "open_question_options": []}, {"id": 4514404, "position": 2, "options":
+        {}, "required": false, "body": "<p>\ud83d\udca1 Each country has different
+        rules for eligibility to work without requiring sponsorship.</p>\n<p><br />\ud83c\uddf3\ud83c\uddf1
+        <strong>Netherlands</strong>: You must be a Dutch/EU/EEA/Swiss citizen, or
+        hold a valid Dutch residence permit with full work rights (e.g., refugee status,
+        spousal visa, or permanent residenc", "kind": "infobox", "translations": {"en":
+        {"body": "<p>\ud83d\udca1 Each country has different rules for eligibility
+        to work without requiring sponsorship.</p>\n<p><br />\ud83c\uddf3\ud83c\uddf1
+        <strong>Netherlands</strong>: You must be a Dutch/EU/EEA/Swiss citizen, or
+        hold a valid Dutch residence permit with full work rights (e.g., refugee status,
+        spousal visa, or permanent residenc"}}, "open_question_options": []}, {"id":
+        4514405, "position": 3, "options": {}, "required": true, "body": "Which visa
+        situation fits you best? Please choose according to the office you are applying
+        for: Amsterdam (NL), Istanbul (TR), Sofia (BG).", "kind": "single_choice",
+        "translations": {"en": {"body": "Which visa situation fits you best? Please
+        choose according to the office you are applying for: Amsterdam (NL), Istanbul
+        (TR), Sofia (BG)."}}, "open_question_options": [{"id": 6956313, "position":
+        0, "body": "NL: I am a EU/EEA/Swiss citizen", "translations": {"en": {"body":
+        "NL: I am a EU/EEA/Swiss citizen"}}}, {"id": 6956314, "position": 1, "body":
+        "NL: I am on a spousal visa / search year visa / under the reduced salary
+        criterion", "translations": {"en": {"body": "NL: I am on a spousal visa /
+        search year visa / under the reduced salary criterion"}}}, {"id": 6956315,
+        "position": 2, "body": "NL: I require visa sponsorship and I am under 29 years
+        of age", "translations": {"en": {"body": "NL: I require visa sponsorship and
+        I am under 29 years of age"}}}, {"id": 6956316, "position": 3, "body": "NL:
+        I require visa sponsorship and I am over 29 years of age", "translations":
+        {"en": {"body": "NL: I require visa sponsorship and I am over 29 years of
+        age"}}}]}, {"id": 4514406, "position": 4, "options": {}, "required": false,
+        "body": "<p><strong>\ud83d\udca1 Important Info: At bunq, our working language
+        is English. Fluency in both writing and speaking English is a must for all
+        roles in all locations.</strong></p>", "kind": "infobox", "translations":
+        {"en": {"body": "<p><strong>\ud83d\udca1 Important Info: At bunq, our working
+        language is English. Fluency in both writing and speaking English is a must
+        for all roles in all locations.</strong></p>"}}, "open_question_options":
+        []}], "created_at": "2026-11-18 16:12:44 UTC", "locations_question": "What
+        is your preferred work location?", "company_name": "bunq", "min_hours": 40,
+        "options_photo": "off", "careers_url": "https://careers.bunq.com/o/copywriter-3",
+        "location": "Amsterdam, Noord-Holland, Netherlands", "published_at": "2026-11-18
+        16:23:32 UTC", "min_hours_per_week": "40", "hybrid": true, "department": "Content
+        & Design", "highlight": null, "city": "Amsterdam", "state_code": "NH", "requirements":
+        "<ul><li><p>Your English is fluent at a professional level, and your grammar
+        and spelling are spotless. Native or near-native is a plus.</p></li><li><p>You\u2019ve
+        built or improved AI agents or prompts that produce copy, and you know how
+        to fix them when the output drifts.</p></li><li><p>You write creati", "guid":
+        "16oc8", "tags": [], "careers_apply_url": "https://careers.bunq.com/o/copywriter-3/c/new",
+        "max_hours": 40, "location_question_visible": true, "education_code": "professional",
+        "locations_question_required": true, "state_name": "Noord-Holland", "updated_at":
+        "2026-11-18 17:10:12 UTC", "country": "Netherlands", "options_phone": "required",
+        "options_cv": "off", "employment_type_code": "fulltime_permanent", "category_code":
+        "banking", "description": "<p>At bunq, we\u2019re on a mission to Make Life
+        Easy for our users by creating the most user-centric banking experience out
+        there. Every email, push notification and in-app message we send should feel
+        like it was written for the person reading it, not for us. Right now, nobody
+        owns that.</p><p>That\u2019s wh", "remote": false, "salary": {"max": null,
+        "min": null, "period": null, "currency": null}, "locations_question_type":
+        "single_choice", "title": "Copywriter", "on_site": false, "id": 2832667, "translations":
+        {"en": {"description": "<p>At bunq, we\u2019re on a mission to Make Life Easy
+        for our users by creating the most user-centric banking experience out there.
+        Every email, push notification and in-app message we send should feel like
+        it was written for the person reading it, not for us. Right now, nobody owns
+        that.</p><p>That\u2019s wh", "title": "Copywriter", "highlight": null, "requirements":
+        "<ul><li><p>Your English is fluent at a professional level, and your grammar
+        and spelling are spotless. Native or near-native is a plus.</p></li><li><p>You\u2019ve
+        built or improved AI agents or prompts that produce copy, and you know how
+        to fix them when the output drifts.</p></li><li><p>You write creati", "sharing_image":
+        null, "locations_question": "What is your preferred work location?", "sharing_description":
+        "At bunq, we\u2019re on a mission to Make Life Easy for our users by creating
+        the most user-centric banking experience out there. Every email, push notification
+        and in-app message we send should feel like i", "sharing_title": "Copywriter"}},
+        "max_hours_per_week": "40", "slug": "copywriter-3", "status": "published",
+        "options_salutation": "off", "locations": [{"id": 39979, "name": "Amsterdam",
+        "state": "Noord-Holland", "country": "Netherlands", "city": "Amsterdam", "translations":
+        {"en": {"name": "Amsterdam", "city": "Amsterdam", "postal_code": null, "street":
+        null, "note": null}}, "country_code": "NL", "state_code": "NH", "postal_code":
+        null, "street": null, "note": null}, {"id": 39977, "name": "Istanbul", "state":
+        "\u0130stanbul", "country": "T\u00fcrkiye", "city": "\u0130stanbul", "translations":
+        {"en": {"name": "Istanbul", "city": "\u0130stanbul", "postal_code": null,
+        "street": null, "note": null}}, "country_code": "TR", "state_code": "34",
+        "postal_code": null, "street": null, "note": null}, {"id": 39967, "name":
+        "Sofia", "state": "Sofia (stolitsa)", "country": "Bulgaria", "city": "Sofia",
+        "translations": {"en": {"name": "Sofia", "city": "Sofia", "postal_code": null,
+        "street": null, "note": null}}, "country_code": "BG", "state_code": "22",
+        "postal_code": null, "street": null, "note": null}]}, {"postal_code": null,
+        "cover_image": null, "position": 1657, "dynamic_fields": [], "sharing_description":
+        "At bunq, we\u2019re on a mission to Make Life Easy for our users by creating
+        the most user-centric banking experience out there. That starts with keeping
+        their data safe. As AI makes attackers faster, we\u2019r", "experience_code":
+        "experienced", "close_at": null, "country_code": "NL", "options_cover_letter":
+        "off", "options_title": "off", "sharing_title": "Security Engineer", "mailbox_email":
+        "job.t979p@bunq.recruitee.com", "sharing_image": null, "open_questions": [{"id":
+        4498227, "position": 1, "options": {}, "required": true, "body": "What country
+        do you currently live in?", "kind": "string", "translations": {"en": {"body":
+        "What country do you currently live in?"}}, "open_question_options": []},
+        {"id": 4498228, "position": 2, "options": {}, "required": false, "body": "<p>\ud83d\udca1
+        Each country has different rules for eligibility to work without requiring
+        sponsorship.</p>\n<p><br />\ud83c\uddf3\ud83c\uddf1 <strong>Netherlands</strong>:
+        You must be a Dutch/EU/EEA/Swiss citizen, or hold a valid Dutch residence
+        permit with full work rights (e.g., refugee status, spousal visa, or permanent
+        residenc", "kind": "infobox", "translations": {"en": {"body": "<p>\ud83d\udca1
+        Each country has different rules for eligibility to work without requiring
+        sponsorship.</p>\n<p><br />\ud83c\uddf3\ud83c\uddf1 <strong>Netherlands</strong>:
+        You must be a Dutch/EU/EEA/Swiss citizen, or hold a valid Dutch residence
+        permit with full work rights (e.g., refugee status, spousal visa, or permanent
+        residenc"}}, "open_question_options": []}, {"id": 4498229, "position": 3,
+        "options": {}, "required": true, "body": "Which visa situation fits you best?",
+        "kind": "single_choice", "translations": {"en": {"body": "Which visa situation
+        fits you best?"}}, "open_question_options": [{"id": 6931857, "position": 0,
+        "body": "NL: I am a EU/EEA/Swiss citizen", "translations": {"en": {"body":
+        "NL: I am a EU/EEA/Swiss citizen"}}}, {"id": 6931858, "position": 1, "body":
+        "NL: I am on a spousal visa / search year visa / under the reduced salary
+        criterion", "translations": {"en": {"body": "NL: I am on a spousal visa /
+        search year visa / under the reduced salary criterion"}}}, {"id": 6931859,
+        "position": 2, "body": "NL: I require visa sponsorship and I am under 29 years
+        of age", "translations": {"en": {"body": "NL: I require visa sponsorship and
+        I am under 29 years of age"}}}, {"id": 6931860, "position": 3, "body": "NL:
+        I require visa sponsorship and I am over 29 years of age", "translations":
+        {"en": {"body": "NL: I require visa sponsorship and I am over 29 years of
+        age"}}}]}, {"id": 4498230, "position": 4, "options": {}, "required": false,
+        "body": "<p><strong>\ud83d\udca1 Important Info: At bunq, our working language
+        is English. Fluency in both writing and speaking English is a must for all
+        roles in all locations.</strong></p>", "kind": "infobox", "translations":
+        {"en": {"body": "<p><strong>\ud83d\udca1 Important Info: At bunq, our working
+        language is English. Fluency in both writing and speaking English is a must
+        for all roles in all locations.</strong></p>"}}, "open_question_options":
+        []}], "created_at": "2026-11-11 13:06:54 UTC", "locations_question": "What
+        is your preferred work location?", "company_name": "bunq", "min_hours": 40,
+        "options_photo": "off", "careers_url": "https://careers.bunq.com/o/security-engineer-3",
+        "location": "Amsterdam, Noord-Holland, Netherlands", "published_at": "2026-11-11
+        13:21:40 UTC", "min_hours_per_week": "40", "hybrid": true, "department": "Technology",
+        "highlight": null, "city": "Amsterdam", "state_code": "NH", "requirements":
+        "<ul><li><p>You\u2019ve worked hands-on as a security engineer, investigating
+        and triaging security incidents.</p></li><li><p>You write code to automate
+        security work, not just to run scripts.</p></li><li><p>You\u2019ve worked
+        with identity governance and know how to build secure login and access solutions.</p",
+        "guid": "t979p", "tags": ["E2", "E3", "Enablers"], "careers_apply_url": "https://careers.bunq.com/o/security-engineer-3/c/new",
+        "max_hours": 40, "location_question_visible": false, "education_code": "professional",
+        "locations_question_required": true, "state_name": "Noord-Holland", "updated_at":
+        "2026-11-19 10:47:03 UTC", "country": "Netherlands", "options_phone": "required",
+        "options_cv": "off", "employment_type_code": "fulltime_permanent", "category_code":
+        "banking", "description": "<p style=\"text-align:start;\">At bunq, we\u2019re
+        on a mission to Make Life Easy for our users by creating the most user-centric
+        banking experience out there. That starts with keeping their data safe. As
+        AI makes attackers faster, we\u2019re seeing more critical zero-day vulnerabilities
+        than ever, and we need ", "remote": false, "salary": {"max": null, "min":
+        null, "period": null, "currency": null}, "locations_question_type": "single_choice",
+        "title": "Security Engineer", "on_site": false, "id": 2823928, "translations":
+        {"en": {"description": "<p style=\"text-align:start;\">At bunq, we\u2019re
+        on a mission to Make Life Easy for our users by creating the most user-centric
+        banking experience out there. That starts with keeping their data safe. As
+        AI makes attackers faster, we\u2019re seeing more critical zero-day vulnerabilities
+        than ever, and we need ", "title": "Security Engineer", "highlight": null,
+        "requirements": "<ul><li><p>You\u2019ve worked hands-on as a security engineer,
+        investigating and triaging security incidents.</p></li><li><p>You write code
+        to automate security work, not just to run scripts.</p></li><li><p>You\u2019ve
+        worked with identity governance and know how to build secure login and access
+        solutions.</p", "sharing_image": null, "locations_question": "What is your
+        preferred work location?", "sharing_description": "At bunq, we\u2019re on
+        a mission to Make Life Easy for our users by creating the most user-centric
+        banking experience out there. That starts with keeping their data safe. As
+        AI makes attackers faster, we\u2019r", "sharing_title": "Security Engineer"}},
+        "max_hours_per_week": "40", "slug": "security-engineer-3", "status": "published",
+        "options_salutation": "off", "locations": [{"id": 39979, "name": "Amsterdam",
+        "state": "Noord-Holland", "country": "Netherlands", "city": "Amsterdam", "translations":
+        {"en": {"name": "Amsterdam", "city": "Amsterdam", "postal_code": null, "street":
+        null, "note": null}}, "country_code": "NL", "state_code": "NH", "postal_code":
+        null, "street": null, "note": null}]}, {"postal_code": null, "cover_image":
+        null, "position": 1656, "dynamic_fields": [], "sharing_description": "Our
+        users trust bunq to keep their money safe. That means spotting, reporting,
+        and preventing bad actors before they can do harm. Your challenge in this
+        mission is to strengthen our reporting operatio", "experience_code": "mid_level",
+        "close_at": null, "country_code": "FR", "options_cover_letter": "off", "options_title":
+        "off", "sharing_title": "Reporting Agent (France)", "mailbox_email": "job.du6op@bunq.recruitee.com",
+        "sharing_image": null, "open_questions": [{"id": 4493744, "position": 1, "options":
+        {}, "required": true, "body": "What country do you currently live in?", "kind":
+        "string", "translations": {"en": {"body": "What country do you currently live
+        in?"}}, "open_question_options": []}, {"id": 4493745, "position": 2, "options":
+        {}, "required": false, "body": "<p>For this role, we\u2019re not sponsoring
+        visas at the moment.</p>\n<p><br />But no worries, you can explore exciting
+        opportunities in the Netherlands or T\u00fcrkiye instead! Check them out at
+        <strong><strong><a target=\"_blank\" href=\"http://careers.bunq.com/\" rel=\"noopener\">careers.bunq.com</a>
+        </strong></s", "kind": "infobox", "translations": {"en": {"body": "<p>For
+        this role, we\u2019re not sponsoring visas at the moment.</p>\n<p><br />But
+        no worries, you can explore exciting opportunities in the Netherlands or T\u00fcrkiye
+        instead! Check them out at <strong><strong><a target=\"_blank\" href=\"http://careers.bunq.com/\"
+        rel=\"noopener\">careers.bunq.com</a> </strong></s"}}, "open_question_options":
+        []}, {"id": 4493746, "position": 3, "options": {}, "required": true, "body":
+        "Are you eligible to work in the country you''re applying to, without requiring
+        sponsorship or a visa?", "kind": "single_choice", "translations": {"en": {"body":
+        "Are you eligible to work in the country you''re applying to, without requiring
+        sponsorship or a visa?"}}, "open_question_options": [{"id": 6925263, "position":
+        0, "body": "I do not require visa sponsorship", "translations": {"en": {"body":
+        "I do not require visa sponsorship"}}}, {"id": 6925264, "position": 1, "body":
+        "I require visa sponsorship", "translations": {"en": {"body": "I require visa
+        sponsorship"}}}]}, {"id": 4493747, "position": 4, "options": {}, "required":
+        false, "body": "<p><strong>\ud83d\udca1 Important Info: At bunq, our working
+        language is English. Fluency in both writing and speaking English is a must
+        for all roles in all locations.</strong></p>", "kind": "infobox", "translations":
+        {"en": {"body": "<p><strong>\ud83d\udca1 Important Info: At bunq, our working
+        language is English. Fluency in both writing and speaking English is a must
+        for all roles in all locations.</strong></p>"}}, "open_question_options":
+        []}], "created_at": "2026-11-10 07:31:31 UTC", "locations_question": "What
+        is your preferred work location?", "company_name": "bunq", "min_hours": 40,
+        "options_photo": "off", "careers_url": "https://careers.bunq.com/o/reporting-agent-france-3",
+        "location": "Remote job", "published_at": "2026-11-10 07:45:05 UTC", "min_hours_per_week":
+        "40", "hybrid": false, "department": "Support & Operations", "highlight":
+        null, "city": "Paris", "state_code": "IDF", "requirements": "<ul><li><p>Familiar
+        with AML, EDD, and financial crime reporting requirements \u2014 through work
+        or studies \ud83d\udcd5</p></li><li><p>Skilled in investigation, problem solving,
+        and critical thinking, with a strong sense of ethics in line with responsible
+        banking</p></li><li><p>Data-driven and detail-oriented, wi", "guid": "du6op",
+        "tags": [], "careers_apply_url": "https://careers.bunq.com/o/reporting-agent-france-3/c/new",
+        "max_hours": 40, "location_question_visible": false, "education_code": "bachelor_degree",
+        "locations_question_required": true, "state_name": "\u00cele-de-France", "updated_at":
+        "2026-11-10 12:07:38 UTC", "country": "France", "options_phone": "required",
+        "options_cv": "off", "employment_type_code": "fulltime_permanent", "category_code":
+        "banking", "description": "<p style=\"text-align:start;\">Our users trust
+        bunq to keep their money safe. That means spotting, reporting, and preventing
+        bad actors before they can do harm. Your challenge in this mission is to strengthen
+        our reporting operations, and ensure that we meet local laws and regulations
+        \u2014 helping us kee", "remote": true, "salary": {"max": null, "min": null,
+        "period": null, "currency": null}, "locations_question_type": "single_choice",
+        "title": "Reporting Agent (France)", "on_site": false, "id": 2821648, "translations":
+        {"en": {"description": "<p style=\"text-align:start;\">Our users trust bunq
+        to keep their money safe. That means spotting, reporting, and preventing bad
+        actors before they can do harm. Your challenge in this mission is to strengthen
+        our reporting operations, and ensure that we meet local laws and regulations
+        \u2014 helping us kee", "title": "Reporting Agent (France)", "highlight":
+        null, "requirements": "<ul><li><p>Familiar with AML, EDD, and financial crime
+        reporting requirements \u2014 through work or studies \ud83d\udcd5</p></li><li><p>Skilled
+        in investigation, problem solving, and critical thinking, with a strong sense
+        of ethics in line with responsible banking</p></li><li><p>Data-driven and
+        detail-oriented, wi", "sharing_image": null, "locations_question": "What is
+        your preferred work location?", "sharing_description": "Our users trust bunq
+        to keep their money safe. That means spotting, reporting, and preventing bad
+        actors before they can do harm. Your challenge in this mission is to strengthen
+        our reporting operatio", "sharing_title": "Reporting Agent (France)"}}, "max_hours_per_week":
+        "40", "slug": "reporting-agent-france-3", "status": "published", "options_salutation":
+        "off", "locations": [{"id": 39996, "name": "Paris", "state": "\u00cele-de-France",
+        "country": "France", "city": "Paris", "translations": {"en": {"name": "Paris",
+        "city": "Paris", "postal_code": null, "street": null, "note": null}}, "country_code":
+        "FR", "state_code": "IDF", "postal_code": null, "street": null, "note": null}]},
+        {"postal_code": null, "cover_image": null, "position": 1654, "dynamic_fields":
+        [], "sharing_description": "Keeping users money and data safe is the job.
+        As our Security Lead, you take end-to-end responsibility for security at bunq.
+        AI is changing the game: attackers find holes and write exploits faster tha",
+        "experience_code": "experienced", "close_at": null, "country_code": "NL",
+        "options_cover_letter": "off", "options_title": "off", "sharing_title": "Security
+        Lead", "mailbox_email": "job.7cnw3@bunq.recruitee.com", "sharing_image": null,
+        "open_questions": [{"id": 4489689, "position": 1, "options": {}, "required":
+        true, "body": "What country do you currently live in?", "kind": "string",
+        "translations": {"en": {"body": "What country do you currently live in?"}},
+        "open_question_options": []}, {"id": 4489690, "position": 2, "options": {},
+        "required": false, "body": "<p>\ud83d\udca1 Each country has different rules
+        for eligibility to work without requiring sponsorship.</p>\n<p><br />\ud83c\uddf3\ud83c\uddf1
+        <strong>Netherlands</strong>: We can support visa sponsorship.</p>\n<p>\ud83c\udde7\ud83c\uddec
+        <strong>Bulgaria</strong>: You must have the legal right to work in Bulgaria
+        without needing a company-sponsored visa.", "kind": "infobox", "translations":
+        {"en": {"body": "<p>\ud83d\udca1 Each country has different rules for eligibility
+        to work without requiring sponsorship.</p>\n<p><br />\ud83c\uddf3\ud83c\uddf1
+        <strong>Netherlands</strong>: We can support visa sponsorship.</p>\n<p>\ud83c\udde7\ud83c\uddec
+        <strong>Bulgaria</strong>: You must have the legal right to work in Bulgaria
+        without needing a company-sponsored visa."}}, "open_question_options": []},
+        {"id": 4489691, "position": 3, "options": {}, "required": true, "body": "Which
+        visa situation fits you best? ", "kind": "single_choice", "translations":
+        {"en": {"body": "Which visa situation fits you best? "}}, "open_question_options":
+        [{"id": 6918947, "position": 0, "body": "NL: I am a EU/EEA/Swiss citizen",
+        "translations": {"en": {"body": "NL: I am a EU/EEA/Swiss citizen"}}}, {"id":
+        6918948, "position": 1, "body": "NL: I am on a spousal visa / search year
+        visa / under the reduced salary criterion", "translations": {"en": {"body":
+        "NL: I am on a spousal visa / search year visa / under the reduced salary
+        criterion"}}}, {"id": 6918949, "position": 2, "body": "NL: I require visa
+        sponsorship and I am under 29 years of age", "translations": {"en": {"body":
+        "NL: I require visa sponsorship and I am under 29 years of age"}}}, {"id":
+        6918950, "position": 3, "body": "NL: I require visa sponsorship and I am over
+        29 years of age", "translations": {"en": {"body": "NL: I require visa sponsorship
+        and I am over 29 years of age"}}}]}, {"id": 4489692, "position": 4, "options":
+        {}, "required": false, "body": "<p><strong>\ud83d\udca1 Important Info: At
+        bunq, our working language is English. Fluency in both writing and speaking
+        English is a must for all roles in all locations.</strong></p>", "kind": "infobox",
+        "translations": {"en": {"body": "<p><strong>\ud83d\udca1 Important Info: At
+        bunq, our working language is English. Fluency in both writing and speaking
+        English is a must for all roles in all locations.</strong></p>"}}, "open_question_options":
+        []}], "created_at": "2026-11-06 16:41:39 UTC", "locations_question": "What
+        is your preferred work location?", "company_name": "bunq", "min_hours": 40,
+        "options_photo": "off", "careers_url": "https://careers.bunq.com/o/security-lead",
+        "location": "Amsterdam, Noord-Holland, Netherlands", "published_at": "2026-11-06
+        17:01:19 UTC", "min_hours_per_week": "40", "hybrid": true, "department": "Technology",
+        "highlight": null, "city": "Amsterdam", "state_code": "NH", "requirements":
+        "<ul><li><p>You anticipate threats nobody knows about yet, and you turn that
+        into concrete defenses.</p></li><li><p>You design a new way of working and
+        convince others to adopt it.</p></li><li><p>You are structured: you keep a
+        full overview of your landscape and prioritize what has the biggest impact",
+        "guid": "7cnw3", "tags": ["L5"], "careers_apply_url": "https://careers.bunq.com/o/security-lead/c/new",
+        "max_hours": 40, "location_question_visible": false, "education_code": "bachelor_degree",
+        "locations_question_required": true, "state_name": "Noord-Holland", "updated_at":
+        "2026-11-11 09:15:48 UTC", "country": "Netherlands", "options_phone": "required",
+        "options_cv": "off", "employment_type_code": "fulltime_permanent", "category_code":
+        "banking", "description": "<p>Keeping users money and data safe is the job.
+        As our Security Lead, you take end-to-end responsibility for security at bunq.
+        AI is changing the game: attackers find holes and write exploits faster than
+        ever, so we need to rethink how we protect ourselves, and we need AI to fight
+        AI threats. You w", "remote": false, "salary": {"max": null, "min": null,
+        "period": null, "currency": null}, "locations_question_type": "single_choice",
+        "title": "Security Lead", "on_site": false, "id": 2819200, "translations":
+        {"en": {"description": "<p>Keeping users money and data safe is the job. As
+        our Security Lead, you take end-to-end responsibility for security at bunq.
+        AI is changing the game: attackers find holes and write exploits faster than
+        ever, so we need to rethink how we protect ourselves, and we need AI to fight
+        AI threats. You w", "title": "Security Lead", "highlight": null, "requirements":
+        "<ul><li><p>You anticipate threats nobody knows about yet, and you turn that
+        into concrete defenses.</p></li><li><p>You design a new way of working and
+        convince others to adopt it.</p></li><li><p>You are structured: you keep a
+        full overview of your landscape and prioritize what has the biggest impact",
+        "sharing_image": null, "locations_question": "What is your preferred work
+        location?", "sharing_description": "Keeping users money and data safe is the
+        job. As our Security Lead, you take end-to-end responsibility for security
+        at bunq. AI is changing the game: attackers find holes and write exploits
+        faster tha", "sharing_title": "Security Lead"}}, "max_hours_per_week": "40",
+        "slug": "security-lead", "status": "published", "options_salutation": "off",
+        "locations": [{"id": 39979, "name": "Amsterdam", "state": "Noord-Holland",
+        "country": "Netherlands", "city": "Amsterdam", "translations": {"en": {"name":
+        "Amsterdam", "city": "Amsterdam", "postal_code": null, "street": null, "note":
+        null}}, "country_code": "NL", "state_code": "NH", "postal_code": null, "street":
+        null, "note": null}]}]}'
+    headers:
+      content-type:
+      - application/json; charset=utf-8
+    status:
+      code: 200
+      message: OK
+version: 1

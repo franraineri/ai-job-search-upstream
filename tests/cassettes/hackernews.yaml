@@ -1,0 +1,180 @@
+interactions:
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/json
+      Accept-Encoding:
+      - gzip, deflate
+      Connection:
+      - keep-alive
+      User-Agent:
+      - Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML,
+        like Gecko) Chrome/128.0.0.0 Safari/537.36
+    method: GET
+    uri: https://hn.algolia.com/api/v1/search_by_date?tags=story%2Cauthor_whoishiring&hitsPerPage=6
+  response:
+    body:
+      string: '{"exhaustive": {"nbHits": true, "typo": true}, "exhaustiveNbHits":
+        true, "exhaustiveTypo": true, "hits": [{"_highlightResult": {"author": {"matchLevel":
+        "none", "matchedWords": [], "value": "whoishiring"}, "story_text": {"matchLevel":
+        "none", "matchedWords": [], "value": "Please state the location and include
+        REMOTE for remote work, REMOTE (US)\nor similar if the country is restricted,
+        and ONSITE when remote work is <i>not</i> an option.<p>Please only post if
+        you personally are part of the hiring company\u2014no\nrecruiting firms or
+        job boards. One post per company. If it i"}, "title": {"matchLevel": "none",
+        "matchedWords": [], "value": "Ask HN: Who is hiring? (November 2026)"}}, "_tags":
+        ["story", "author_whoishiring", "story_50338728", "ask_hn"], "author": "whoishiring",
+        "children": [50342723, 50341570, 50339881, 50339468], "created_at": "2026-11-02T16:01:37Z",
+        "created_at_i": 1793635297, "num_comments": 380, "objectID": "50338728", "points":
+        263, "story_id": 50338728, "story_text": "Please state the location and include
+        REMOTE for remote work, REMOTE (US)\nor similar if the country is restricted,
+        and ONSITE when remote work is <i>not</i> an option.<p>Please only post if
+        you personally are part of the hiring company\u2014no\nrecruiting firms or
+        job boards. One post per company. If it i", "title": "Ask HN: Who is hiring?
+        (November 2026)", "updated_at": "2026-11-22T16:19:45Z"}, {"_highlightResult":
+        {"author": {"matchLevel": "none", "matchedWords": [], "value": "whoishiring"},
+        "story_text": {"matchLevel": "none", "matchedWords": [], "value": "Share your
+        information if you are looking for work. Please use this format:<p><pre><code>  Location:\n  Remote:\n  Willing
+        to relocate:\n  Technologies:\n  R\u00e9sum\u00e9/CV:\n  Email:\n</code></pre>\nPlease
+        only post if you are personally looking for work. Agencies, recruiters, job
+        boards,\nand so on, are off topi"}, "title": {"matchLevel": "none", "matchedWords":
+        [], "value": "Ask HN: Who wants to be hired? (November 2026)"}}, "_tags":
+        ["story", "author_whoishiring", "story_50338726", "ask_hn"], "author": "whoishiring",
+        "children": [50514526, 50516409, 50518083, 50517016], "created_at": "2026-11-02T16:01:37Z",
+        "created_at_i": 1793635297, "num_comments": 670, "objectID": "50338726", "points":
+        56, "story_id": 50338726, "story_text": "Share your information if you are
+        looking for work. Please use this format:<p><pre><code>  Location:\n  Remote:\n  Willing
+        to relocate:\n  Technologies:\n  R\u00e9sum\u00e9&#x2F;CV:\n  Email:\n</code></pre>\nPlease
+        only post if you are personally looking for work. Agencies, recruiters, job
+        boards,\nand so on, are off", "title": "Ask HN: Who wants to be hired? (November
+        2026)", "updated_at": "2026-11-22T18:58:16Z"}, {"_highlightResult": {"author":
+        {"matchLevel": "none", "matchedWords": [], "value": "whoishiring"}, "story_text":
+        {"matchLevel": "none", "matchedWords": [], "value": "Please state the location
+        and include REMOTE for remote work, REMOTE (US)\nor similar if the country
+        is restricted, and ONSITE when remote work is <i>not</i> an option.<p>Please
+        only post if you personally are part of the hiring company\u2014no\nrecruiting
+        firms or job boards. One post per company. If it i"}, "title": {"matchLevel":
+        "none", "matchedWords": [], "value": "Ask HN: Who is hiring? (October 2026)"}},
+        "_tags": ["story", "author_whoishiring", "story_49922569", "ask_hn"], "author":
+        "whoishiring", "children": [49926618, 49922584, 49925643, 49929056], "created_at":
+        "2026-10-01T15:02:07Z", "created_at_i": 1790866927, "num_comments": 380, "objectID":
+        "49922569", "points": 277, "story_id": 49922569, "story_text": "Please state
+        the location and include REMOTE for remote work, REMOTE (US)\nor similar if
+        the country is restricted, and ONSITE when remote work is <i>not</i> an option.<p>Please
+        only post if you personally are part of the hiring company\u2014no\nrecruiting
+        firms or job boards. One post per company. If it i", "title": "Ask HN: Who
+        is hiring? (October 2026)", "updated_at": "2026-11-21T10:41:54Z"}, {"_highlightResult":
+        {"author": {"matchLevel": "none", "matchedWords": [], "value": "whoishiring"},
+        "story_text": {"matchLevel": "none", "matchedWords": [], "value": "Share your
+        information if you are looking for work. Please use this format:<p><pre><code>  Location:\n  Remote:\n  Willing
+        to relocate:\n  Technologies:\n  R\u00e9sum\u00e9/CV:\n  Email:\n</code></pre>\nPlease
+        only post if you are personally looking for work. Agencies, recruiters, job
+        boards,\nand so on, are off topi"}, "title": {"matchLevel": "none", "matchedWords":
+        [], "value": "Ask HN: Who wants to be hired? (October 2026)"}}, "_tags": ["story",
+        "author_whoishiring", "story_49922568", "ask_hn"], "author": "whoishiring",
+        "children": [49925150, 49926308, 49923956, 49924427], "created_at": "2026-10-01T15:02:07Z",
+        "created_at_i": 1790866927, "num_comments": 673, "objectID": "49922568", "points":
+        136, "story_id": 49922568, "story_text": "Share your information if you are
+        looking for work. Please use this format:<p><pre><code>  Location:\n  Remote:\n  Willing
+        to relocate:\n  Technologies:\n  R\u00e9sum\u00e9&#x2F;CV:\n  Email:\n</code></pre>\nPlease
+        only post if you are personally looking for work. Agencies, recruiters, job
+        boards,\nand so on, are off", "title": "Ask HN: Who wants to be hired? (October
+        2026)", "updated_at": "2026-11-21T09:55:09Z"}], "hitsPerPage": 6, "nbHits":
+        514, "nbPages": 86, "page": 0, "params": "tags=story%2Cauthor_whoishiring&hitsPerPage=6&advancedSyntax=true&analyticsTags=backend",
+        "processingTimeMS": 1, "processingTimingsMS": {"_request": {"roundTrip": 31},
+        "total": 0}, "query": "", "serverTimeMS": 2}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/json
+      Accept-Encoding:
+      - gzip, deflate
+      Connection:
+      - keep-alive
+      User-Agent:
+      - Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML,
+        like Gecko) Chrome/128.0.0.0 Safari/537.36
+    method: GET
+    uri: https://hn.algolia.com/api/v1/items/50338728
+  response:
+    body:
+      string: '{"author": "whoishiring", "children": [{"author": "AdriaanvRossum",
+        "children": [{"author": "ayewo", "children": [{"author": "AdriaanvRossum",
+        "children": [], "created_at": "2026-11-02T17:26:08.000Z", "created_at_i":
+        1793640368, "id": 50340270, "options": [], "parent_id": 50339964, "points":
+        null, "story_id": 50338728, "text": "Yes. That\u2019s right. But fixed amount
+        of hours per contract.<p>Although we are flexible to move days back or forth
+        between weeks.", "title": null, "type": "comment", "url": null}], "created_at":
+        "2026-11-02T17:08:06.000Z", "created_at_i": 1793639286, "id": 50339964, "options":
+        [], "parent_id": 50338732, "points": null, "story_id": 50338728, "text": "Interesting
+        post!<p>When you say &quot;Full-time, 32h, 24h possible | \u20ac5,000&#x2F;month
+        (full-time)&quot; is the \u20ac5,000&#x2F;month salary pegged at 40h&#x2F;week
+        so that the actual payment is scaled up&#x2F;down based on the number of hours
+        worked per week?", "title": null, "type": "comment", "url": null}, {"author":
+        "AdriaanvRossum", "children": [], "created_at": "2026-11-02T17:38:50.000Z",
+        "created_at_i": 1793641130, "id": 50340467, "options": [], "parent_id": 50338732,
+        "points": null, "story_id": 50338728, "text": "Wow, we get a lot of applicants.
+        Thanks!<p>A tip for the upcoming ones: please tell us about yourself instead
+        of repeating the job ad back to us. Leave your AI off for 10 minutes, and
+        give us those spelling mistakes!", "title": null, "type": "comment", "url":
+        null}, {"author": "JimBlackwood", "children": [], "created_at": "2026-11-03T06:12:23.000Z",
+        "created_at_i": 1793686343, "id": 50348659, "options": [], "parent_id": 50338732,
+        "points": null, "story_id": 50338728, "text": "Looks like a fun job, and an
+        interesting company!<p>As feedback I just want to say, the salary feels low.
+        I work in the Netherlands too and I think I\u2019d have all your requirements.
+        However, the job would be a big step down in salary - that\u2019s also compared
+        to similar roles I see around.", "title": null, "type": "comment", "url":
+        null}, {"author": "hrigar", "children": [], "created_at": "2026-11-03T08:30:30.000Z",
+        "created_at_i": 1793694630, "id": 50349492, "options": [], "parent_id": 50338732,
+        "points": null, "story_id": 50338728, "text": "Hi, do u have any backend&#x2F;AI
+        engineer roles open?", "title": null, "type": "comment", "url": null}], "created_at":
+        "2026-11-02T16:01:43.000Z", "created_at_i": 1793635303, "id": 50338732, "options":
+        [], "parent_id": 50338728, "points": null, "story_id": 50338728, "text": "Simple
+        Analytics | DevOps Engineer | REMOTE (worldwide, any timezone) | Full-time,
+        32h, 24h possible | \u20ac5,000&#x2F;month (full-time) | <a href=\"https:&#x2F;&#x2F;www.simpleanalytics.com&#x2F;jobs&#x2F;devops\"
+        rel=\"nofollow\">https:&#x2F;&#x2F;www.simpleanalytics.com&#x2F;jobs&#x2F;devops</a><p>Hi
+        HN,", "title": null, "type": "comment", "url": null}, {"author": "benchaupt",
+        "children": [], "created_at": "2026-11-02T16:01:53.000Z", "created_at_i":
+        1793635313, "id": 50338736, "options": [], "parent_id": 50338728, "points":
+        null, "story_id": 50338728, "text": "Synteq | Growth Lead &amp; Systems Administrator
+        | Austin, TX | REMOTE (US) | Full-time<p>Synteq is a developer cloud running
+        our own hardware and network. We do large-scale bare-metal, GPU, VPS, storage,
+        and PaaS deployments across 5 US datacenters.<p>- Growth Lead: own top of
+        funnel for a develope", "title": null, "type": "comment", "url": null}, {"author":
+        "sadiq", "children": [], "created_at": "2026-11-02T16:03:23.000Z", "created_at_i":
+        1793635403, "id": 50338768, "options": [], "parent_id": 50338728, "points":
+        null, "story_id": 50338728, "text": "University of Cambridge, University of
+        Manchester | PhD in AI &#x2F; Earth Observation &#x2F; Environmental Science
+        | ONSITE | UK home fee status only | \u00a330k tax-free annual stipend<p>Our
+        group at Cambridge works on Earth Observation foundation models (Tessera:
+        v1 <a href=\"https:&#x2F;&#x2F;arxiv.or", "title": null, "type": "comment",
+        "url": null}, {"author": "eterps", "children": [], "created_at": "2026-11-02T16:03:39.000Z",
+        "created_at_i": 1793635419, "id": 50338775, "options": [], "parent_id": 50338728,
+        "points": null, "story_id": 50338728, "text": "Open Education Applications
+        &#x2F; Neon | Senior Frontend Engineer | Utrecht, The Netherlands | HYBRID
+        | DUTCH REQUIRED<p>Please note: working proficiency in Dutch is strictly required
+        for these roles, and we kindly ask for no automated applications. The rest
+        of this post will continue in Dutch.<p>W", "title": null, "type": "comment",
+        "url": null}], "created_at": "2026-11-02T16:01:37.000Z", "created_at_i": 1793635297,
+        "id": 50338728, "options": [], "parent_id": null, "points": 263, "story_id":
+        50338728, "text": "Please state the location and include REMOTE for remote
+        work, REMOTE (US)\nor similar if the country is restricted, and ONSITE when
+        remote work is <i>not</i> an option.<p>Please only post if you personally
+        are part of the hiring company\u2014no\nrecruiting firms or job boards. One
+        post per company. If it i", "title": "Ask HN: Who is hiring? (November 2026)",
+        "type": "story", "url": null}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+version: 1

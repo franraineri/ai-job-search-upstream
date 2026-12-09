@@ -1,0 +1,17 @@
+# Role preset. Applied with: python3 tools/presets.py apply backend
+id: backend
+label: Backend / API development
+description: Server-side services, APIs and distributed systems.
+target_roles: [Backend Engineer, Backend Developer, Software Engineer (Backend), Distributed Systems Engineer]
+search_terms: [Backend Engineer, Backend Developer, Python Backend Engineer, Java Backend Developer, Node.js Backend Engineer,
+  Golang Developer, API Engineer, Distributed Systems Engineer]
+require_keywords: [backend, back-end, back end, api engineer, api developer, rest api, microservice, distributed]
+title_keywords: [backend, back-end, back end, software engineer, api engineer, api developer, golang, python, java, node]
+himalayas_queries: [backend engineer, python backend, golang]
+domain_keywords: [backend, microservices, rest, grpc, graphql, postgresql, kafka, distributed systems, message queue, api
+    design, redis, event-driven]
+skill_keywords: [python, java, go, golang, node.js, typescript, sql, postgresql, docker, kubernetes, aws, git, ci/cd, testing,
+  redis, kafka]
+wwr_feeds: [remote-programming-jobs, remote-back-end-programming-jobs]
+rules:
+  hardware_lab: {mode: 'off'}

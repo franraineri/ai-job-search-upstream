@@ -1,0 +1,19 @@
+# Company career pages that have a plain open-application form and no ATS behind them.
+# tools/open_application.py fills only the forms listed here: a form host is approved by being listed.
+# Replace the example below with your own. Each `note` is the text sent in the message box; write it
+# yourself and keep it to facts that are true.
+forms:
+  - company: Example Corp
+    url: https://example.com/careers
+    title: "Open Application: Software Engineer"
+    fields:
+      name: "#name"
+      email: "#email"
+      linkedin: "#linkedin"
+      github: "#github"
+      note: "#message"
+    file: "#resume"
+    submit: "button[type=submit]"
+    success: "thank you|received|we'll be in touch|submitted"
+    note: >-
+      Write two or three sentences here about who you are, what you are looking for and where you can work.

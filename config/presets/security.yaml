@@ -1,0 +1,15 @@
+# Role preset. Applied with: python3 tools/presets.py apply security
+id: security
+label: Security engineering
+description: Application, cloud and product security.
+target_roles: [Security Engineer, Application Security Engineer, Cloud Security Engineer, Penetration Tester]
+search_terms: [Security Engineer, Application Security Engineer, Cloud Security Engineer, Penetration Tester, DevSecOps Engineer,
+  Product Security Engineer, Security Automation Engineer]
+require_keywords: [security, appsec, devsecops, penetration, pentest, vulnerability, infosec, cybersecurity]
+title_keywords: [security, appsec, devsecops, penetration, pentest, vulnerability, infosec]
+himalayas_queries: [security engineer, application security]
+domain_keywords: [application security, appsec, devsecops, owasp, penetration testing, vulnerability management, sast, dast,
+  threat modeling, iam, siem, incident response, cloud security, zero trust]
+skill_keywords: [python, go, bash, aws, kubernetes, docker, git, ci/cd, burp suite, terraform, linux, sql]
+rules:
+  hardware_lab: {mode: 'off'}

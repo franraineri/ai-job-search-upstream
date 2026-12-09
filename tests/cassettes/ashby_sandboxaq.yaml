@@ -1,0 +1,86 @@
+interactions:
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/json
+      Accept-Encoding:
+      - gzip, deflate
+      Connection:
+      - keep-alive
+      User-Agent:
+      - Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML,
+        like Gecko) Chrome/128.0.0.0 Safari/537.36
+    method: GET
+    uri: https://api.ashbyhq.com/posting-api/job-board/sandboxaq
+  response:
+    body:
+      string: '{"jobs": [{"id": "d4413213-2286-41a7-b1c0-4220848946aa", "title": "Staff
+        Brand Designer, Graphic & Web", "department": "Product", "team": "Product",
+        "employmentType": "FullTime", "location": "United States", "secondaryLocations":
+        [], "publishedAt": "2026-09-30T19:20:41.001+00:00", "isListed": true, "isRemote":
+        true, "workplaceType": "Remote", "address": {"postalAddress": {"addressCountry":
+        "United States"}}, "jobUrl": "https://jobs.ashbyhq.com/sandboxaq/d4413213-2286-41a7-b1c0-4220848946aa",
+        "applyUrl": "https://jobs.ashbyhq.com/sandboxaq/d4413213-2286-41a7-b1c0-4220848946aa/application",
+        "descriptionHtml": "<h2><strong>About SandboxAQ</strong></h2><p style=\"min-height:1.5em\">SandboxAQ
+        is a high-growth company delivering AI solutions that address some of the
+        world''s greatest challenges. The company\u2019s Large Quantitative Models
+        (LQMs) power advances in life sciences, financial services, navigation, cybers",
+        "descriptionPlain": "ABOUT SANDBOXAQ\n\nSandboxAQ is a high-growth company
+        delivering AI solutions that address some of the world''s greatest challenges.
+        The company\u2019s Large Quantitative Models (LQMs) power advances in life
+        sciences, financial services, navigation, cybersecurity, and other sectors.\n\nWe
+        are a global team th"}, {"id": "a5897e7a-5453-4098-a16e-d8566a2c1992", "title":
+        "Director of Product Management, Financial Simulation and Modeling", "department":
+        "AI Generation Engine", "team": "AI Generation Engine", "employmentType":
+        "FullTime", "location": "Canada", "secondaryLocations": [], "publishedAt":
+        "2026-05-27T16:33:16.454+00:00", "isListed": true, "isRemote": true, "workplaceType":
+        "Remote", "address": {"postalAddress": {"addressCountry": "Canada"}}, "jobUrl":
+        "https://jobs.ashbyhq.com/sandboxaq/a5897e7a-5453-4098-a16e-d8566a2c1992",
+        "applyUrl": "https://jobs.ashbyhq.com/sandboxaq/a5897e7a-5453-4098-a16e-d8566a2c1992/application",
+        "descriptionHtml": "<h2><strong>About SandboxAQ</strong></h2><p style=\"min-height:1.5em\">SandboxAQ
+        is a high-growth company delivering AI solutions that address some of the
+        world''s greatest challenges. The company\u2019s Large Quantitative Models
+        (LQMs) power advances in life sciences, financial services, navigation, cybers",
+        "descriptionPlain": "ABOUT SANDBOXAQ\n\nSandboxAQ is a high-growth company
+        delivering AI solutions that address some of the world''s greatest challenges.
+        The company\u2019s Large Quantitative Models (LQMs) power advances in life
+        sciences, financial services, navigation, cybersecurity, and other sectors.\n\nWe
+        are a global team th"}, {"id": "54e2b57a-50dd-4e9a-beed-81ec2abcc9fa", "title":
+        "Staff Machine Learning Engineer, AI Generation Engine", "department": "AI
+        Generation Engine", "team": "AI Generation Engine", "employmentType": "FullTime",
+        "location": "Canada", "secondaryLocations": [], "publishedAt": "2026-05-27T16:50:19.866+00:00",
+        "isListed": true, "isRemote": true, "workplaceType": "Remote", "address":
+        {"postalAddress": {"addressCountry": "Canada"}}, "jobUrl": "https://jobs.ashbyhq.com/sandboxaq/54e2b57a-50dd-4e9a-beed-81ec2abcc9fa",
+        "applyUrl": "https://jobs.ashbyhq.com/sandboxaq/54e2b57a-50dd-4e9a-beed-81ec2abcc9fa/application",
+        "descriptionHtml": "<h2><strong>About SandboxAQ</strong></h2><p style=\"min-height:1.5em\">SandboxAQ
+        is a high-growth company delivering AI solutions that address some of the
+        world''s greatest challenges. The company\u2019s Large Quantitative Models
+        (LQMs) power advances in life sciences, financial services, navigation, cybers",
+        "descriptionPlain": "ABOUT SANDBOXAQ\n\nSandboxAQ is a high-growth company
+        delivering AI solutions that address some of the world''s greatest challenges.
+        The company\u2019s Large Quantitative Models (LQMs) power advances in life
+        sciences, financial services, navigation, cybersecurity, and other sectors.\n\nWe
+        are a global team th"}, {"id": "aea461ca-a51d-476e-8e10-9226fc8b1284", "title":
+        "Senior Machine Learning Engineer, AI Generation Engine", "department": "AI
+        Generation Engine", "team": "AI Generation Engine", "employmentType": "FullTime",
+        "location": "Canada", "secondaryLocations": [], "publishedAt": "2026-05-27T16:55:40.647+00:00",
+        "isListed": true, "isRemote": true, "workplaceType": "Remote", "address":
+        {"postalAddress": {"addressCountry": "Canada"}}, "jobUrl": "https://jobs.ashbyhq.com/sandboxaq/aea461ca-a51d-476e-8e10-9226fc8b1284",
+        "applyUrl": "https://jobs.ashbyhq.com/sandboxaq/aea461ca-a51d-476e-8e10-9226fc8b1284/application",
+        "descriptionHtml": "<h2><strong>About SandboxAQ</strong></h2><p style=\"min-height:1.5em\">SandboxAQ
+        is a high-growth company delivering AI solutions that address some of the
+        world''s greatest challenges. The company\u2019s Large Quantitative Models
+        (LQMs) power advances in life sciences, financial services, navigation, cybers",
+        "descriptionPlain": "ABOUT SANDBOXAQ\n\nSandboxAQ is a high-growth company
+        delivering AI solutions that address some of the world''s greatest challenges.
+        The company\u2019s Large Quantitative Models (LQMs) power advances in life
+        sciences, financial services, navigation, cybersecurity, and other sectors.\n\nWe
+        are a global team th"}], "apiVersion": "1"}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+    status:
+      code: 200
+      message: OK
+version: 1

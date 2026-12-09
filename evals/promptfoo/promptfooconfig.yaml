@@ -1,0 +1,18 @@
+# Compare ranker prompt wording and models on gold-labelled postings. Inputs come from `python3 evals/promptfoo/build.py`.
+# Needs the local model running: tools/local_llm.sh start. To compare against OpenAI, add a second provider below.
+description: ai-job-search ranker prompt
+
+prompts:
+  - file://../../reports/promptfoo/prompt.json
+
+providers:
+  - id: openai:chat:qwen2.5:7b-instruct-8k
+    config:
+      apiBaseUrl: http://127.0.0.1:11434/v1
+      apiKey: ollama
+      temperature: 0
+  # - id: openai:chat:gpt-4o-mini        # needs OPENAI_API_KEY
+
+tests: file://../../reports/promptfoo/tests.yaml
+
+outputPath: ../../reports/promptfoo/last-run.json

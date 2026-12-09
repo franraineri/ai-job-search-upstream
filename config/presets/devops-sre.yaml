@@ -1,0 +1,18 @@
+# Role preset. Applied with: python3 tools/presets.py apply devops-sre
+id: devops-sre
+label: DevOps / SRE / Platform
+description: Infrastructure, reliability, CI/CD and cloud platforms.
+target_roles: [DevOps Engineer, Site Reliability Engineer, Platform Engineer, Cloud Engineer]
+search_terms: [DevOps Engineer, Site Reliability Engineer, SRE, Platform Engineer, Cloud Engineer, Infrastructure Engineer,
+  Kubernetes Engineer, Cloud Infrastructure Engineer]
+require_keywords: [devops, sre engineer, site reliability, platform engineer, infrastructure, kubernetes, terraform, cloud
+    engineer]
+title_keywords: [devops, sre engineer, site reliability, platform, infrastructure, cloud, kubernetes, systems engineer]
+himalayas_queries: [devops engineer, site reliability engineer, platform engineer]
+domain_keywords: [devops, sre, kubernetes, terraform, ansible, aws, gcp, azure, ci/cd, observability, prometheus, grafana,
+  infrastructure as code, incident response, helm, argocd]
+skill_keywords: [linux, docker, kubernetes, terraform, aws, gcp, azure, python, bash, go, git, ci/cd, github actions, jenkins,
+  prometheus, grafana]
+wwr_feeds: [remote-devops-sysadmin-jobs, remote-back-end-programming-jobs]
+rules:
+  hardware_lab: {mode: 'off'}

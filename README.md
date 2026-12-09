@@ -30,6 +30,8 @@
   <a href="#customization"><b>Customization</b></a>
   &nbsp;&nbsp;&nbsp;
   <a href="SETUP.md"><b>Setup guide</b></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="GUIA_DE_USO.md"><b>Guía de uso (cualquier rol IT)</b></a>
 </p>
 
 > [!NOTE]
@@ -240,6 +242,105 @@ All claims in the CV and cover letter are verified against your actual profile. 
 
 </details>
 
+## Automated pipeline
+
+The commands in `tools/` run without an AI agent in the loop. They handle ingestion, scoring, document generation, and form pre-fill as a standard Python CLI. Use these for your daily workflow; call `/apply` and the other slash commands when you want an agent to reason with you about a specific job.
+
+### Daily workflow
+
+```bash
+python tools/pipeline.py next           # what to do right now — highest-priority action first
+python tools/pipeline.py run            # ingest + rank + write digest
+python tools/pipeline.py run --dry-run  # cost estimate before spending tokens
+python tools/pipeline.py status         # counts, READY_TO_APPLY list, LLM spend, recent runs
+python tools/pipeline.py digest --hours 48  # re-print shortlisted jobs from the last 48 h
+```
+
+After each `run`, `reports/last_run.json` is written alongside the markdown digest. It contains the full structured result — steps, counts, LLM usage, digest jobs, and next actions — so any tool or agent can read the state without parsing text.
+
+### Role presets
+
+Pick your specialty once and the search, the target companies and the scoring keywords follow. Nothing tracked is edited: overrides go to the git-ignored `config/local/`. See [GUIA_DE_USO.md](GUIA_DE_USO.md).
+
+```bash
+python tools/presets.py list                       # backend, frontend, fullstack, qa-testing, devops-sre, ...
+python tools/presets.py apply qa-testing --dry-run # preview, writes nothing
+python tools/presets.py apply backend devops-sre   # several roles at once
+python tools/presets.py new ux-designer --roles "UX Designer"   # your own role (config/local/presets/)
+python tools/presets.py validate                   # errors and quality warnings
+```
+
+An agent can set up any role for you by following `.claude/skills/role-setup/SKILL.md`.
+
+### Preparing and applying
+
+```bash
+python tools/pipeline.py prepare --limit 3   # tailor CV + cover letter for the best 3 shortlisted
+python tools/tailor.py --job-id N            # tailor one specific job
+python tools/browser_apply.py --job-id N     # open form, pre-fill, stop before Submit (the default)
+python tools/browser_apply.py --list         # list READY_TO_APPLY jobs
+python tools/preflight.py --job-id N         # review a prepared application before the form
+```
+
+**Submitting.** By default `browser_apply.py` never clicks Submit: you review the form and send it yourself. Two opt-in modes can submit, and nothing submits unless you ask for it:
+
+- `browser_apply.py --job-id N --submit --confirm-company "<exact company name>"` submits that one application, only when every gate passes (the name you typed matches, no required field is empty, the pre-flight has no failed check and no HOLD, and a form was recognised).
+- `pipeline.py apply` (and `browser_apply.py --auto`) submits READY_TO_APPLY applications that pass the same gates, one per company. Add `--check` to fill and review without sending anything.
+
+It never solves CAPTCHAs and never answers a question that has no approved answer. Read [config/PREFERENCES.md](config/PREFERENCES.md) and run with `--check` first. The scheduled daily run (`python -m tools schedule`) only ingests, ranks and writes a digest; it never applies.
+
+### Answer bank
+
+```bash
+python tools/answer_bank.py gaps                           # questions nothing covered (most frequent first)
+python tools/answer_bank.py suggest --limit 5             # generate candidate answers for top gaps
+python tools/answer_bank.py suggest --question "..."      # suggest for one specific question
+python tools/answer_bank.py add --topics motivation --text "..."  # approve and save an answer
+python tools/answer_bank.py show                          # all entries, stances, workplace tools
+python tools/answer_bank.py audit                         # consistency check against the profile
+```
+
+`suggest` requires a configured LLM. It never adds automatically — it prints the text and the ready-to-run `add` command for you to review first.
+
+### Session start (agent or human)
+
+```bash
+python tools/agent_context.py --pretty  # JSON: counts by status, model, spend, next actions
+```
+
+### Local AI agents (Ollama)
+
+Two isolated modes for running the pipeline with a free local model. Never activate both at once — they share port 11434. See `documents/AGENTES_LOCALES.md` for the full policy.
+
+**Mode A — Postulator** (`qwen2.5:7b-instruct`, sandboxed, no repo access):
+
+```bash
+tools/local_llm.sh setup && tools/local_llm.sh verify  # once
+tools/local_llm.sh start
+eval "$(tools/local_llm.sh env)"
+python tools/pipeline.py run
+tools/local_llm.sh stop
+```
+
+**Mode B — Coder** (`qwen2.5-coder:7b`, sandboxed to project root, for code edits):
+
+```bash
+tools/dev_agent.sh setup && tools/dev_agent.sh verify  # once
+tools/dev_agent.sh start
+eval "$(tools/dev_agent.sh env)"
+# use with Kiro, Cursor, Continue, or any OpenAI-compatible client
+tools/dev_agent.sh stop
+```
+
+Both modes block access to `profile/master_profile.yaml`, `job_search.db`, `.env`, backups, and application archives at the OS level (macOS `sandbox-exec`). The coder mode additionally blocks anything outside the project root.
+
+### Verification
+
+```bash
+tools/sandboxed_run.sh python -m unittest discover -s tests -t .
+python tools/lint_skills.py
+```
+
 ## Customization
 
 ### Which files to edit manually
@@ -419,26 +520,69 @@ ai-job-search/
 ├── .github/workflows/upstream-watch.yml  # Weekly upstream triage into a rolling issue (reports only)
 ├── salary_lookup.py                   # Salary benchmarking tool (BYO data)
 ├── tools/
-│   ├── check_framework_version.py     # CI check: framework_version bumped when skill files change
-│   ├── check_upstream_updates.py      # Preview which personalized files an upstream update touches
-│   ├── convert_salary_excel.py        # Convert salary Excel to JSON
-│   ├── fetch_page.py                  # GET-only browser-header retry for 403s (robots.txt enforced)
-│   ├── install_portal_clis.py         # Install every discovered portal CLI (bun install)
-│   ├── job_key.py                     # Canonical job key (company + title slug) shared by /scrape and /rank
-│   ├── lint_skills.py                 # CI lint for skills, commands, settings.json
-│   ├── page_decode.py                 # Decode a saved page by its declared charset (EUC-KR, Shift_JIS, ...)
-│   ├── posting_guard.py               # Integrity gate: strip hidden text, flag injection-shaped lines
-│   ├── rank_state.py                  # /rank state: candidates, deadline sweep, apply scores to seen_jobs.json
-│   ├── robots_check.py                # Gate the browser-header retry against robots.txt
-│   ├── scrape_state.py                # /scrape state: candidates, store, history over seen_jobs.json
-│   ├── security_guards.py             # CI guards: permission allow/ask/deny, skill grants, gitignore, manifests
-│   ├── upstream_triage.py             # Sort upstream commits into worth-reviewing vs probably-skip
-│   ├── verify_layout.py               # Measure a compiled PDF's page layout (holes, orphans, footer collisions)
-│   ├── verify_pdf.py                  # Verify a compiled PDF's page count and extractable text
+│   ├── pipeline.py                    # Main CLI: run, status, next, prepare, digest
+│   ├── ranker.py                      # LLM-based job scoring (0–10)
+│   ├── tailor.py                      # CV + cover letter generation (Typst)
+│   ├── browser_apply.py               # Playwright form pre-fill (stops before Submit unless --submit/--auto)
+│   ├── preflight.py                   # Pre-submission review: exact checks + model review
+│   ├── form_probe.py                  # Read-only form inspector
+│   ├── external_forms.py              # Handle external form links (Typeform, etc.) from applications
+│   ├── answer_bank.py                 # Form answer bank: gaps, suggest, add, audit
+│   ├── agent_context.py               # JSON pipeline snapshot for session start
+│   ├── presets.py                     # Role presets: apply a specialty to search, companies and profile
+│   ├── config_loader.py               # Defaults plus git-ignored config/local overrides
+│   ├── applications.py                # Registry of sent applications with stage timeline
+│   ├── application_tracker.py         # CSV tracking of sent applications with Gmail replies
+│   ├── gmail_inbox.py                 # Read-only Gmail IMAP scan for employer replies (no LLM)
+│   ├── local_llm.sh                   # Mode A: sandboxed Ollama postulator
+│   ├── dev_agent.sh                   # Mode B: sandboxed Ollama coder
+│   ├── sandboxed_run.sh               # Wrapper to run any command confined to project root
+│   ├── db.py                          # All SQLite access (never bypass with raw SQL)
+│   ├── llm.py                         # LLM gateway: token accounting, cache, budget caps
+│   ├── preferences.py                 # Load and apply screening rules from master_profile.yaml
+│   ├── cover_letter.py                # Deterministic cover letter from approved profile lines
+│   ├── ingest_ats.py                  # Ingest from Greenhouse / Lever / Ashby
+│   ├── ingest_boards.py               # Board-based job ingestion
+│   ├── ingest_jobspy.py               # Ingest from multi-portal job boards
+│   ├── ingest_crawl.py                # Ingest from crawled portals
+│   ├── resolve_ats.py                 # Resolve company names to their ATS provider
+│   ├── company_sources.py             # Company → ATS source registry
+│   ├── ats_providers.py               # ATS provider definitions (Greenhouse, Lever, Ashby, etc.)
+│   ├── ats_prober.py                  # Probe live ATS forms to discover field structure
+│   ├── bank_retrieval.py              # Answer bank retrieval helper
+│   ├── classifier.py                  # Job classifier (role type, seniority, domain)
+│   ├── gold.py                        # Gold evaluation dataset helper for ranker calibration
+│   ├── prefilter.py                   # Pre-filter logic before LLM ranking
+│   ├── posting_guard.py               # Integrity gate: strip hidden text, flag injection lines
+│   ├── security_guards.py             # CI guards: permissions, grants, gitignore, manifests
+│   ├── rank_state.py                  # /rank state helper (seen_jobs.json)
 │   └── README_SALARY_TOOL.md          # Salary tool setup instructions
+├── config/
+│   ├── agent-workspace-sandbox.sb     # macOS sandbox: project-root-only confinement
+│   ├── ollama-sandbox.sb              # macOS sandbox: postulator (no repo access)
+│   ├── prompts.yaml                   # LLM prompt templates (ranker, tailor, answer_bank, preflight)
+│   ├── companies.yaml                 # ATS ingestion targets
+│   ├── portals.yaml                   # JobSpy sites, search terms, regions
+│   └── PREFERENCES.md                 # Reference for every screening rule key
+├── .kiro/
+│   ├── steering/
+│   │   ├── 00-project-overview.md     # Pipeline, hard rules, session start (auto-loaded by Kiro)
+│   │   ├── 10-codebase-map.md         # File to purpose map, god nodes, config reference
+│   │   └── 20-local-agent-delegation.md  # When and how Kiro delegates to local tools
+│   └── hooks/
+│       └── workspace-boundary.sh      # Block file ops outside project root or on PII files
+├── documents/
+│   ├── BACKLOG_TECNICO.md             # Pending improvements backlog (ordered by impact)
+│   ├── AGENTES_LOCALES.md             # Local agent policy: Mode A, Mode B, sandbox layers
+│   ├── SANDBOX_QUICKREF.md            # Quick reference for sandbox setup and verification
+│   └── applications/                  # [local] Per-job folders: CV, cover letter, preflight.json
+├── reports/
+│   ├── last_run.json                  # [generated] Structured result of the most recent run
+│   └── digest-*.md                    # [generated] Markdown digests per run
+├── profile/
+│   ├── master_profile.yaml            # [local, git-ignored] The candidate -- never commit
+│   └── master_profile.example.yaml    # Schema reference
 ├── job_scraper/                       # Scraper state (seen jobs, results)
-├── gmail_sync/                        # /gmail-sync state (processed message IDs, last sync date)
-├── upskill/                           # /upskill report output (markdown reports per run)
 ├── job_search_tracker.csv             # Application tracking spreadsheet
 └── SETUP.md                           # Detailed setup guide
 ```

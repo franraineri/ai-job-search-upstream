@@ -1,0 +1,14 @@
+# Role preset. Applied with: python3 tools/presets.py apply mobile
+id: mobile
+label: Mobile development
+description: iOS, Android, React Native and Flutter apps.
+target_roles: [Mobile Engineer, iOS Developer, Android Developer, React Native Developer, Flutter Developer]
+search_terms: [iOS Developer, Android Developer, React Native Developer, Flutter Developer, Mobile Engineer, Swift Developer,
+  Kotlin Developer, Mobile Software Engineer]
+require_keywords: [ios developer, ios engineer, android, mobile, react native, flutter, swift, kotlin]
+title_keywords: [ios developer, ios engineer, android, mobile, react native, flutter, swift, kotlin]
+himalayas_queries: [mobile engineer, react native, flutter]
+domain_keywords: [ios, android, mobile, swift, swiftui, kotlin, jetpack compose, react native, flutter, app store, push notifications]
+skill_keywords: [swift, kotlin, java, dart, flutter, react native, typescript, git, ci/cd, testing, rest api, firebase]
+rules:
+  hardware_lab: {mode: 'off'}

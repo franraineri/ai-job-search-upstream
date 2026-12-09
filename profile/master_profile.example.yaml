@@ -1,0 +1,155 @@
+version: 2.0.0
+updated_at: '2026-11-26T04:04:18.948326+00:00'
+identity:
+  name: Your Name
+  title: Software Engineer
+  email: you@example.com
+  phone: null
+  location: Your City, Country
+  linkedin: https://linkedin.com/in/your-handle
+  github: https://github.com/your-handle
+  portfolio: null
+  languages:
+  - name: English
+    level: Fluent
+    notes: Edit to match your real level
+summary: Software engineer with experience building and testing web services. Replace
+  this text with two or three sentences about your real background.
+headlines: {}
+answer_bank:
+  workplace_tools: []
+  entries: []
+  stances: []
+  consents: []
+summary_variants: {}
+education:
+- degree: Your degree
+  institution: Your university
+  period: YYYY - YYYY
+  thesis: null
+  key_topics:
+  - Software Engineering
+  completed: null
+experience:
+- company: Your Company
+  role: Software Engineer
+  location: Remote
+  start_date: 2022-01
+  end_date: Present
+  is_current: true
+  achievements:
+  - Describe one concrete result, with a number you can defend in an interview.
+  skills_used:
+  - Python
+  - SQL
+  - Git
+  letter_line: null
+  star_examples: []
+projects:
+- name: Your Project
+  description: One sentence on what it does and why it matters.
+  repo_url: https://github.com/your-handle/your-project
+  technologies:
+  - Python
+  impact_highlights:
+  - Describe the outcome.
+  letter_line: null
+skills:
+- name: Python
+  category: Backend & APIs
+  proficiency: Advanced
+  evidence_sources:
+  - Experience
+- name: SQL
+  category: Backend & APIs
+  proficiency: Advanced
+  evidence_sources:
+  - Experience
+- name: Git
+  category: Software Engineering
+  proficiency: Advanced
+  evidence_sources:
+  - Experience
+preferences:
+  target_roles:
+  - Software Engineer
+  remote_only: true
+  salary_floor_usd: null
+  salary_floor_period: month
+  relocation: false
+  company_cooldown_days: 30
+  accept_country_locked_remote: false
+  remote_countries_accepted: []
+  location_flex:
+    enabled: false
+    require_keywords:
+    - quantum
+    - qiskit
+    - qubit
+    - qubits
+    min_hits: 3
+    accept_country_locked_remote: true
+    accept_hybrid_abroad: true
+    hybrid_penalty: 1.5
+  deal_breakers:
+  - Unpaid trial periods
+  preferred_locations:
+  - Remote
+  shortlist_threshold: 7.5
+  work_authorization:
+    citizenships: []
+    current_country: null
+    authorized_regions: []
+    visa_possible_regions: []
+    visa_region_penalty: 1.0
+    unauthorized_region_penalty: 2.0
+    no_sponsorship_penalty: 2.0
+  employment:
+    accepted_types:
+    - full_time
+    - part_time
+    - internship
+    - contract
+    paid_only: true
+    penalties:
+      internship: 2.0
+  seniority:
+    senior_penalty: 1.0
+    staff_penalty: 2.0
+  rules:
+    hardware_lab:
+      mode: veto
+      penalty: 2.0
+    research_phd:
+      mode: veto
+      penalty: 2.0
+    non_engineering:
+      mode: veto
+      penalty: 2.0
+    management:
+      mode: veto
+      penalty: 2.0
+    citizenship_clearance:
+      mode: veto
+      penalty: 2.0
+    unpaid:
+      mode: veto
+      penalty: 2.0
+    phd_required:
+      mode: 'off'
+      penalty: 2.0
+    work_authorization:
+      mode: penalty
+      penalty: 2.0
+    onsite_abroad:
+      mode: penalty
+      penalty: 3.0
+  scoring:
+    domain_keywords: null
+    skill_keywords: null
+    domain_weight: 0.5
+    remote_bonus: 0.5
+    tracks: []
+certifications: []
+publications: []
+discovered_insights: {}

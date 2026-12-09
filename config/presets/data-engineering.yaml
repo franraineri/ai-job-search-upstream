@@ -1,0 +1,16 @@
+# Role preset. Applied with: python3 tools/presets.py apply data-engineering
+id: data-engineering
+label: Data engineering
+description: Data pipelines, warehouses and analytics engineering.
+target_roles: [Data Engineer, Analytics Engineer, Data Platform Engineer, ETL Developer]
+search_terms: [Data Engineer, Analytics Engineer, Data Platform Engineer, ETL Developer, Big Data Engineer, Python Data Engineer,
+  BI Developer]
+require_keywords: [data engineer, analytics engineer, etl developer, etl pipeline, data pipeline, data platform, spark, airflow,
+  warehouse]
+title_keywords: [data engineer, analytics engineer, data platform, etl developer, data, pipeline]
+himalayas_queries: [data engineer, analytics engineer]
+domain_keywords: [data pipeline, etl, elt, spark, airflow, dbt, snowflake, bigquery, redshift, data warehouse, kafka, data
+    modeling, lakehouse, databricks, orchestration]
+skill_keywords: [python, sql, spark, airflow, dbt, snowflake, bigquery, kafka, aws, docker, git, ci/cd, pandas, terraform]
+rules:
+  hardware_lab: {mode: 'off'}

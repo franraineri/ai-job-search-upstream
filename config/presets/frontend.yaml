@@ -1,0 +1,18 @@
+# Role preset. Applied with: python3 tools/presets.py apply frontend
+id: frontend
+label: Frontend / UI development
+description: Web interfaces with React, Angular, Vue and TypeScript.
+target_roles: [Frontend Engineer, Frontend Developer, UI Engineer, Web Developer]
+search_terms: [Frontend Engineer, Frontend Developer, React Developer, Angular Developer, TypeScript Developer, Vue Developer,
+  UI Engineer, Web Developer]
+require_keywords: [frontend, front-end, front end, react, angular, vue.js, vue developer, typescript, javascript, ui engineer]
+title_keywords: [frontend, front-end, front end, react, angular, vue.js, vue developer, vue engineer, typescript, javascript,
+  ui engineer, ui developer, web developer, software engineer]
+himalayas_queries: [frontend engineer, react developer, typescript]
+domain_keywords: [frontend, react, angular, vue, typescript, javascript, css, html, accessibility, responsive, web performance,
+  next.js, state management, design system]
+skill_keywords: [typescript, javascript, react, angular, vue, html, css, sass, rxjs, jest, testing, git, ci/cd, webpack, vite,
+  next.js]
+wwr_feeds: [remote-programming-jobs, remote-front-end-programming-jobs]
+rules:
+  hardware_lab: {mode: 'off'}

@@ -1,0 +1,57 @@
+interactions:
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/json
+      Accept-Encoding:
+      - gzip, deflate
+      Connection:
+      - keep-alive
+      User-Agent:
+      - Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML,
+        like Gecko) Chrome/128.0.0.0 Safari/537.36
+    method: GET
+    uri: https://remoteok.com/api
+  response:
+    body:
+      string: '[{"last_updated": 1795312805, "legal": "API Terms of Service: Please
+        link back (with follow, and without nofollow!) to the URL on Remote OK and
+        mention Remote OK as a source, so we get traffic back from your site. If you
+        do not we''ll have to suspend API access.\n\nPlease don''t use the Remote
+        OK logo without written permission as it''s a regi"}, {"slug": "remote-sr-analyst-analytics-insights-beyondtrust-1137962",
+        "id": "1137962", "epoch": 1795258805, "date": "2026-11-21T11:00:05+00:00",
+        "company": "BeyondTrust", "company_logo": "", "position": "Sr Analyst, Analytics
+        & Insights", "tags": ["devops"], "description": "<p>BeyondTrust is a place
+        where you can bring your purpose to life through the work that you do, creating
+        a safer world through our cybersecurity SaaS portfolio.</p>\n<p>Our culture
+        of flexibility, trust, and continual learning means you will be recognized
+        for your growth, and for the impact you make", "location": "North America",
+        "apply_url": "https://remoteOK.com/remote-jobs/remote-sr-analyst-analytics-insights-beyondtrust-1137962",
+        "original": true, "salary_min": 0, "salary_max": 0, "logo": "", "url": "https://remoteOK.com/remote-jobs/remote-sr-analyst-analytics-insights-beyondtrust-1137962"},
+        {"slug": "remote-deal-desk-analyst-eastern-time-zone-preferred-mixpanel-1137961",
+        "id": "1137961", "epoch": 1795257607, "date": "2026-11-21T10:40:07+00:00",
+        "company": "Mixpanel", "company_logo": "", "position": "Deal Desk Analyst
+        (Eastern Time Zone Preferred)", "tags": ["other"], "description": "<div><p><strong>About
+        Mixpanel</strong></p>\n<p>Mixpanel is the leading product intelligence and
+        analytics platform, trusted by more than 29,000 companies to help understand
+        how people use the products they build. By combining powerful analytics with
+        AI that knows your business, Mixpanel helps teams ", "location": "US Only",
+        "apply_url": "https://remoteOK.com/remote-jobs/remote-deal-desk-analyst-eastern-time-zone-preferred-mixpanel-1137961",
+        "original": true, "salary_min": 0, "salary_max": 0, "logo": "", "url": "https://remoteOK.com/remote-jobs/remote-deal-desk-analyst-eastern-time-zone-preferred-mixpanel-1137961"},
+        {"slug": "remote-director-revenue-accounting-6sense-1137960", "id": "1137960",
+        "epoch": 1795257605, "date": "2026-11-21T10:40:05+00:00", "company": "6sense",
+        "company_logo": "", "position": "Director, Revenue Accounting", "tags": ["finance"],
+        "description": "<div><p><strong>Our Mission:</strong></p>\n<p>6sense''s mission
+        is to multiply what matters: growth, retention, and efficiency.\u00c2\u00a0
+        We envision a future where companies, teams and people reach their full potential.</p>\n<p><strong>Our
+        People:</strong></p>\n<p>People are the heart and soul of 6sense. We se",
+        "location": "US Only", "apply_url": "https://remoteOK.com/remote-jobs/remote-director-revenue-accounting-6sense-1137960",
+        "original": true, "salary_min": 0, "salary_max": 0, "logo": "", "url": "https://remoteOK.com/remote-jobs/remote-director-revenue-accounting-6sense-1137960"}]'
+    headers:
+      Content-Type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+version: 1

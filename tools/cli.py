@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""One entry point for the tools: `python -m tools <command> [args]`. Each command runs its tool unchanged."""
+from __future__ import annotations
+
+import runpy
+import sys
+from typing import Dict, List, Tuple
+
+import typer
+
+PASSTHROUGH = {"allow_extra_args": True, "ignore_unknown_options": True, "help_option_names": []}
+
+COMMANDS: Dict[str, Tuple[str, List[str], str]] = {
+    "run": ("tools.pipeline", ["run"], "Ingest, rank and digest."),
+    "next": ("tools.pipeline", ["next"], "The single most actionable command right now."),
+    "status": ("tools.pipeline", ["status"], "Counts by status, ready applications, LLM spend."),
+    "prepare": ("tools.pipeline", ["prepare"], "Tailor documents for the best shortlisted jobs."),
+    "digest": ("tools.pipeline", ["digest"], "Recently evaluated shortlisted jobs."),
+    "apply": ("tools.pipeline", ["apply"], "Send READY_TO_APPLY applications that pass every gate."),
+    "context": ("tools.agent_context", [], "JSON snapshot of the pipeline state."),
+    "rank": ("tools.ranker", [], "Score new jobs."),
+    "tailor": ("tools.tailor", [], "Build the CV and cover letter for one job."),
+    "fill": ("tools.browser_apply", [], "Pre-fill one application form."),
+    "probe": ("tools.form_probe", [], "Read-only probe of a live application form."),
+    "bank": ("tools.answer_bank", [], "Answer bank: gaps, suggest."),
+    "apps": ("tools.applications", [], "Registry of sent applications."),
+    "track": ("tools.application_tracker", [], "CSV tracking with reply status."),
+    "gmail": ("tools.gmail_sync", [], "Sync employer replies from Gmail."),
+    "reply": ("tools.draft_reply", [], "Prepare Gmail draft replies."),
+    "queue": ("tools.human_queue", [], "Applications only a person can finish."),
+    "audit": ("tools.audit_applications", [], "Audit what was sent."),
+    "ats": ("tools.ats_prober", [], "Find which ATS a company uses."),
+    "resolve": ("tools.resolve_ats", [], "Resolve board postings to the company's own ATS."),
+    "preset": ("tools.presets", [], "Role presets."),
+    "mcp": ("tools.mcp_server", [], "MCP server over stdio."),
+}
+
+app = typer.Typer(add_completion=False, no_args_is_help=True, help="ai-job-search command line.")
+
+
+def run_tool(module: str, argv: List[str]) -> int:
+    saved = sys.argv
+    sys.argv = [module.rsplit(".", 1)[-1] + ".py", *argv]
+    try:
+        runpy.run_module(module, run_name="__main__", alter_sys=True)
+    except SystemExit as exc:
+        if exc.code is None:
+            return 0
+        return exc.code if isinstance(exc.code, int) else 1
+    finally:
+        sys.argv = saved
+    return 0
+
+
+def _register(name: str, module: str, prefix: List[str], help_text: str) -> None:
+    @app.command(name, help=help_text, context_settings=PASSTHROUGH)
+    def command(ctx: typer.Context) -> None:
+        raise typer.Exit(run_tool(module, [*prefix, *ctx.args]))
+
+
+for _name, (_module, _prefix, _help) in COMMANDS.items():
+    _register(_name, _module, _prefix, _help)
+
+
+@app.command("schedule", help="Daily run through launchd: install, uninstall, status.", context_settings=PASSTHROUGH)
+def schedule(ctx: typer.Context) -> None:
+    raise typer.Exit(run_tool("tools.launchd", ctx.args))
+
+
+def main() -> None:
+    app()
+
+
+if __name__ == "__main__":
+    main()

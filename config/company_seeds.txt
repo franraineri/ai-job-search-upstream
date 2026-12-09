@@ -1,0 +1,44 @@
+# Company names to probe with `python3 tools/ats_prober.py --file config/company_seeds.txt`.
+# One per line. Names already in companies.yaml are skipped. Edit freely.
+Quantinuum
+Pasqal
+IQM Quantum Computers
+Alice & Bob
+Riverlane
+Oxford Quantum Circuits
+Quantum Motion
+Atom Computing
+QuEra Computing
+Infleqtion
+Quantum Machines
+Strangeworks
+Agnostiq
+Phasecraft
+Quantum Brilliance
+Terra Quantum
+Multiverse Computing
+planqc
+Alpine Quantum Technologies
+Nord Quantique
+Photonic Inc
+D-Wave
+Quantum Circuits Inc
+Oxford Ionics
+Universal Quantum
+SEEQC
+Silicon Quantum Computing
+Diraq
+Qilimanjaro
+Qblox
+QC Ware
+1QBit
+Horizon Quantum
+Aliro Quantum
+Quantum Source
+Q-CTRL
+Zapata AI
+Classiq
+Xanadu
+PsiQuantum
+IonQ
+Rigetti

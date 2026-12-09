@@ -1,0 +1,72 @@
+interactions:
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/json
+      Accept-Encoding:
+      - gzip, deflate
+      Connection:
+      - keep-alive
+      User-Agent:
+      - Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML,
+        like Gecko) Chrome/128.0.0.0 Safari/537.36
+    method: GET
+    uri: https://remotive.com/api/remote-jobs?category=software-dev
+  response:
+    body:
+      string: '{"00-warning": "Remotive main domain moved to remotive.com ! Please
+        make your API calls on remotive.com/api/remote-jobs instead of remotive.io
+        now ;) Legacy endpoint remotive.io/api/remote-jobs will be terminated in June
+        2022. Thank you!", "0-legal-notice": "Legal warning - Hey, thanks for using
+        Remotive''s API, we appreciate it! Please note that API documentation and
+        access is granted so that developers can share our jobs further. Please do
+        not submit Remotive jobs to third Party websites, including but not limited
+        to: Jooble, Neuvoo, Google Jobs, Linke", "job-count": 16, "total-job-count":
+        16, "jobs": [{"id": 2091177, "url": "https://remotive.com/remote-jobs/all-others/content-reviewer-united-states-2091177",
+        "title": "Content Reviewer - United States", "company_name": "TELUS Digital",
+        "company_logo": "https://remotive.com/job/2091177/logo", "category": "All
+        others", "tags": ["android", "ios", "social media", "teaching"], "job_type":
+        "part_time", "publication_date": "2026-11-19T14:58:42", "candidate_required_location":
+        "USA", "salary": "$14/hour", "description": "<p style=\"--tw-border-spacing-x:
+        0; --tw-border-spacing-y: 0; --tw-translate-x: 0; --tw-translate-y: 0; --tw-rotate:
+        0; --tw-skew-x: 0; --tw-skew-y: 0; --tw-scale-x: 1; --tw-scale-y: 1; --tw-scroll-snap-strictness:
+        proximity; --tw-ring-offset-width: 0px; --tw-ring-offset-color: #fff; --tw-ring-color",
+        "company_logo_url": "https://remotive.com/job/2091177/logo"}, {"id": 2069746,
+        "url": "https://remotive.com/remote-jobs/software-development/tech-lead-full-stack-rails-engineer-2069746",
+        "title": "Tech Lead Full-Stack Rails Engineer", "company_name": "Mitre Media",
+        "company_logo": "https://remotive.com/job/2069746/logo", "category": "Software
+        Development", "tags": ["api", "CSS", "docker", "elasticsearch"], "job_type":
+        "full_time", "publication_date": "2026-11-14T20:33:53", "candidate_required_location":
+        "USA, Canada, USA timezones", "salary": "$170k - $200k", "description": "<p
+        class=\"h1\" dir=\"ltr\" style=\"line-height: 1.38; background-color: #ffffff;
+        margin-top: 24pt; margin-bottom: 0pt; padding: 0pt 0pt 6pt 0pt;\"><span style=\"color:
+        #000000; font-weight: bold; white-space-collapse: preserve;\">About Mitre
+        Media</span></p>\n<p dir=\"ltr\" style=\"line-height: 1.38; backgroun", "company_logo_url":
+        "https://remotive.com/job/2069746/logo"}, {"id": 2091173, "url": "https://remotive.com/remote-jobs/marketing/content-creator-youtube-2091173",
+        "title": "Content Creator - YouTube", "company_name": "Metics Media", "company_logo":
+        "https://remotive.com/job/2091173/logo", "category": "Marketing", "tags":
+        ["ecommerce", "shopify", "video", "AI/ML"], "job_type": "full_time", "publication_date":
+        "2026-11-13T17:29:57", "candidate_required_location": "USA, Canada", "salary":
+        "$85k - $155k", "description": "<p><strong>Important:</strong> Applications
+        without an intro video will not be considered.</p><p><br></p><div class=\"h3\">Job
+        Overview</div><p>Create engaging YouTube tutorials about software, digital
+        marketing, and AI tools that reach millions of people around the world every
+        month through our YouTu", "company_logo_url": "https://remotive.com/job/2091173/logo"},
+        {"id": 1680495, "url": "https://remotive.com/remote-jobs/marketing/remote-office-assistant-1680495",
+        "title": "Remote Office Assistant", "company_name": "Coalition Technologies
+        ", "company_logo": "https://remotive.com/job/1680495/logo", "category": "Marketing",
+        "tags": ["CSS", "excel", "frontend", "git"], "job_type": "full_time", "publication_date":
+        "2026-11-11T20:17:48", "candidate_required_location": "Worldwide", "salary":
+        "$35,3k- $52k", "description": "<p class=\"h3\">Coalition Technologies is
+        seeking a reliable, detail-oriented, and highly organized Remote Office Assistant
+        to support administrative, bookkeeping, billing, reporting, data entry, and
+        internal operations tasks. This role is ideal for someone with strong communication
+        skills, discretion", "company_logo_url": "https://remotive.com/job/1680495/logo"}]}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+    status:
+      code: 200
+      message: OK
+version: 1

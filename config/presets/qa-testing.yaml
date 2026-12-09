@@ -1,0 +1,17 @@
+# Role preset. Applied with: python3 tools/presets.py apply qa-testing
+id: qa-testing
+label: QA / Test automation
+description: Quality engineering, test automation and SDET roles.
+target_roles: [QA Engineer, SDET, Test Automation Engineer, Quality Engineer]
+search_terms: [QA Engineer, SDET, Test Automation Engineer, QA Automation Engineer, Software Engineer in Test, Quality Engineer,
+  Performance Test Engineer, QA Analyst]
+require_keywords: [qa engineer, qa automation, qa analyst, qa tester, quality assurance, sdet, test automation, automation
+    engineer, software engineer in test, tester, testing]
+title_keywords: [qa engineer, qa automation, qa analyst, qa tester, qa lead, quality, sdet, test, tester, automation]
+himalayas_queries: [qa engineer, test automation, sdet]
+domain_keywords: [test automation, qa, quality assurance, selenium, playwright, cypress, pytest, junit, test plan, regression
+    testing, api testing, e2e, performance testing, k6, jmeter, test strategy]
+skill_keywords: [python, java, javascript, typescript, selenium, playwright, cypress, pytest, postman, sql, git, ci/cd, jenkins,
+  docker, jira, api testing]
+rules:
+  hardware_lab: {mode: 'off'}
