@@ -1,0 +1,36 @@
+# Settings for tools/braintrust_apply.py (Braintrust freelance marketplace).
+# Override any key in config/local/braintrust.yaml, which is git-ignored. In that file a list replaces the default list and
+# a key written as `+name` appends to it.
+#
+# Facts about you are NOT guessed. A radio you leave null is not answered, and the job is skipped with the reason.
+
+# Which job families to consider, and which titles fit or must be skipped (regular expressions, case-insensitive).
+roles: ["Engineering", "Data"]
+fit_title: "software engineer|developer|full[- ]?stack|front[- ]?end|back[- ]?end|typescript|python|coding|ai engineer"
+skip_title: "intern\\b|designer|qa |quality analyst|hardware|annotator"
+skip_on_site: "hybrid|on-?site|us only"
+# A job is eligible only when it lists no location, or one of its locations matches this. Add your own country or region.
+open_locations: "worldwide|anywhere|remote"
+
+# The resume file name exactly as it appears in the resume list of your Braintrust proposal form. Required to apply.
+resume_name: ""
+
+# Optional: a scheduling link for the "calendar_url" field, and the time zone to mention in the location answer.
+calendar_url: ""
+timezone: ""
+
+# Rate. `{rate}` is replaced by the client's minimum budget, or default_rate_usd when the job lists none.
+default_rate_usd: 20
+rate_answer: "My expected rate is USD {rate}/hr or the client's budget if higher."
+
+# Radios on the proposal form: "yes", "no" or null (leave it for you). The first option on the form is Yes, the second No.
+authorized_to_work: null
+visa_sponsorship_required: null
+# Which option of the "when can you start" radio to pick: 0 is the first one listed on the form. null leaves it for you.
+start_choice_index: null
+
+# Questions from the client are answered only from your profile or from approved answer-bank entries, verbatim.
+# Map a question pattern to the id of one of your approved entries (profile answer_bank), e.g.
+#   - {pattern: "next\\.?js|react|production", entry: "production_project"}
+answer_entries: []
+fallback_entry: "tech_stack"

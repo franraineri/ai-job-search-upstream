@@ -22,6 +22,7 @@ COMMANDS: Dict[str, Tuple[str, List[str], str]] = {
     "tailor": ("tools.tailor", [], "Build the CV and cover letter for one job."),
     "fill": ("tools.browser_apply", [], "Pre-fill one application form."),
     "probe": ("tools.form_probe", [], "Read-only probe of a live application form."),
+    "braintrust": ("tools.braintrust_apply", [], "Braintrust jobs through your logged-in Chrome (dry run by default)."),
     "bank": ("tools.answer_bank", [], "Answer bank: gaps, suggest."),
     "apps": ("tools.applications", [], "Registry of sent applications."),
     "track": ("tools.application_tracker", [], "CSV tracking with reply status."),
