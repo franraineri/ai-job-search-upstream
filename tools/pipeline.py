@@ -632,6 +632,8 @@ def _next_action_list(db_path: Optional[Path] = None) -> List[Dict[str, Any]]:
             return setup + [{"priority": 1, "reason": "No database found", "command": "python tools/pipeline.py run"}]
         with sqlite3.connect(f"file:{path}?mode=ro", uri=True) as conn:
             conn.row_factory = sqlite3.Row
+            if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='jobs'").fetchone():
+                return setup + [{"priority": 1, "reason": "Database has no tables yet", "command": "python tools/pipeline.py run"}]
             counts = {r["status"]: r["n"] for r in conn.execute("SELECT status, COUNT(*) AS n FROM jobs GROUP BY status")}
             ready = conn.execute(
                 "SELECT j.id, c.name AS company, j.title, e.overall_score AS score "
@@ -696,6 +698,8 @@ def render_status(db_path: Optional[Path] = None) -> str:
     try:
         version = int(conn.execute("PRAGMA user_version").fetchone()[0])
         out.append(f"Database: {path} (schema v{version}{'' if version == SCHEMA_VERSION else f', code expects v{SCHEMA_VERSION}: run any command to migrate'})")
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='jobs'").fetchone():
+            return f"Database {path} has no tables yet. Run `python tools/pipeline.py run` to create it."
         counts = {r["status"]: r["n"] for r in conn.execute("SELECT status, COUNT(*) AS n FROM jobs GROUP BY status")}
         out.append("Jobs:     " + (", ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "none"))
         # H2: surface READY_TO_APPLY jobs prominently with their apply commands

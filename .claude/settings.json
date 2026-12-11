@@ -21,7 +21,17 @@
       "Bash(python tools/posting_guard.py:*)",
       "Bash(python3 tools/posting_guard.py:*)",
       "Bash(python tools/html_report.py:*)",
-      "Bash(python3 tools/html_report.py:*)"
+      "Bash(python3 tools/html_report.py:*)",
+      "Bash(python tools/agent_context.py:*)",
+      "Bash(python3 tools/agent_context.py:*)",
+      "Bash(python tools/pipeline.py next:*)",
+      "Bash(python3 tools/pipeline.py next:*)",
+      "Bash(python tools/pipeline.py status:*)",
+      "Bash(python3 tools/pipeline.py status:*)",
+      "Bash(python tools/doctor.py:*)",
+      "Bash(python3 tools/doctor.py:*)",
+      "Bash(python tools/presets.py list:*)",
+      "Bash(python3 tools/presets.py list:*)"
     ],
     "ask": [
       "Edit(.claude/settings.json)",

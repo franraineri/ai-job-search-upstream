@@ -112,6 +112,18 @@ ALLOWED_PERMISSIONS = {
     # the script refuses any --out that does not end in .html.
     "Bash(python tools/html_report.py:*)",
     "Bash(python3 tools/html_report.py:*)",
+    # Pipeline state readers. They never change job data; agent_context.py may
+    # apply pending schema migrations to an existing database.
+    "Bash(python tools/agent_context.py:*)",
+    "Bash(python3 tools/agent_context.py:*)",
+    "Bash(python tools/pipeline.py next:*)",
+    "Bash(python3 tools/pipeline.py next:*)",
+    "Bash(python tools/pipeline.py status:*)",
+    "Bash(python3 tools/pipeline.py status:*)",
+    "Bash(python tools/doctor.py:*)",
+    "Bash(python3 tools/doctor.py:*)",
+    "Bash(python tools/presets.py list:*)",
+    "Bash(python3 tools/presets.py list:*)",
 }
 
 # Rules that must stay in .claude/settings.json permissions.ask. An ask rule
@@ -253,6 +265,7 @@ ALLOWED_IGNORE_NEGATIONS = {
     "!cv/main_example.tex",
     "!cover_letters/cover_example.tex",
     "!documents/**/.gitkeep",
+    "!/.env.example",
 }
 
 # Fork-local extension of the negation allowlist. A fork that adds its own tracked

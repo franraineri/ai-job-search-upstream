@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Check that the local setup can run the pipeline: python doctor.py [--json]."""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+from typing import Callable, Dict, List, Optional
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+OK, WARN, FAIL = "ok", "warn", "fail"
+
+
+def _result(name: str, status: str, detail: str, fix: str = "") -> Dict[str, str]:
+    return {"name": name, "status": status, "detail": detail, "fix": fix}
+
+
+def check_python() -> Dict[str, str]:
+    version = ".".join(map(str, sys.version_info[:3]))
+    if sys.version_info >= (3, 10):
+        return _result("python", OK, version)
+    return _result("python", FAIL, version, "Install Python 3.10 or newer.")
+
+
+def check_packages() -> Dict[str, str]:
+    missing = [m for m in ("yaml", "pydantic", "typer", "requests") if importlib.util.find_spec(m) is None]
+    if not missing:
+        return _result("packages", OK, "core packages importable")
+    return _result("packages", FAIL, "missing: " + ", ".join(missing), "pip install -r requirements.txt")
+
+
+def _binary(name: str, purpose: str, fix: str) -> Dict[str, str]:
+    path = shutil.which(name)
+    if path:
+        return _result(name, OK, path)
+    return _result(name, WARN, f"not on PATH ({purpose})", fix)
+
+
+def check_typst() -> Dict[str, str]:
+    return _binary("typst", "needed to compile CV and cover letter PDFs", "brew install typst  (or https://github.com/typst/typst)")
+
+
+def check_pdftotext() -> Dict[str, str]:
+    return _binary("pdftotext", "needed to verify generated PDFs", "brew install poppler  (apt: poppler-utils)")
+
+
+def check_chrome() -> Dict[str, str]:
+    try:
+        from tools.browser_profile import get_chrome_executable
+        return _result("chrome", OK, get_chrome_executable())
+    except Exception:
+        return _result("chrome", WARN, "Google Chrome not found (needed by browser_apply)", "Install Google Chrome.")
+
+
+def check_playwright() -> Dict[str, str]:
+    if importlib.util.find_spec("playwright") is None:
+        return _result("playwright", WARN, "not installed (needed by browser_apply)", "pip install -r requirements.txt && playwright install chromium")
+    return _result("playwright", OK, "importable")
+
+
+def check_env_file() -> Dict[str, str]:
+    if (ROOT_DIR / ".env").exists():
+        return _result(".env", OK, "present")
+    return _result(".env", WARN, "missing", "cp .env.example .env")
+
+
+def check_llm_key() -> Dict[str, str]:
+    if os.environ.get("OPENAI_API_KEY") or _env_file_has("OPENAI_API_KEY"):
+        return _result("llm", OK, "OPENAI_API_KEY set")
+    return _result("llm", WARN, "no OPENAI_API_KEY: ranking uses the keyword heuristic", "Set OPENAI_API_KEY in .env (optional).")
+
+
+def _env_file_has(key: str) -> bool:
+    path = ROOT_DIR / ".env"
+    if not path.exists():
+        return False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        k, _, v = line.partition("=")
+        value = v.split("#", 1)[0].strip()
+        if k.strip() == key and value and not value.startswith("your_"):
+            return True
+    return False
+
+
+def check_profile() -> Dict[str, str]:
+    from tools.profile_manager import DEFAULT_PROFILE_FILE, profile_needs_setup
+    if not DEFAULT_PROFILE_FILE.exists():
+        return _result("profile", FAIL, "profile/master_profile.yaml missing",
+                       "cp profile/master_profile.example.yaml profile/master_profile.yaml and edit it")
+    if profile_needs_setup():
+        return _result("profile", FAIL, "profile still has the placeholder name", "Edit identity.name and the rest of profile/master_profile.yaml.")
+    return _result("profile", OK, str(DEFAULT_PROFILE_FILE.relative_to(ROOT_DIR)))
+
+
+def check_database() -> Dict[str, str]:
+    from tools.db import resolve_db_path
+    path = resolve_db_path(None)
+    if not path.exists():
+        return _result("database", WARN, "not created yet", "python tools/pipeline.py run")
+    return _result("database", OK, str(path))
+
+
+CHECKS: List[Callable[[], Dict[str, str]]] = [
+    check_python, check_packages, check_profile, check_env_file, check_llm_key,
+    check_database, check_typst, check_pdftotext, check_chrome, check_playwright,
+]
+
+MARK = {OK: "OK  ", WARN: "WARN", FAIL: "FAIL"}
+
+
+def run_checks(checks: Optional[List[Callable[[], Dict[str, str]]]] = None) -> List[Dict[str, str]]:
+    results = []
+    for check in checks or CHECKS:
+        try:
+            results.append(check())
+        except Exception as exc:
+            results.append(_result(check.__name__.replace("check_", ""), FAIL, f"check crashed: {exc}"))
+    return results
+
+
+def render(results: List[Dict[str, str]]) -> str:
+    lines = []
+    for r in results:
+        lines.append(f"[{MARK[r['status']]}] {r['name']:<11} {r['detail']}")
+        if r["status"] != OK and r["fix"]:
+            lines.append(f"       fix: {r['fix']}")
+    n_fail = sum(r["status"] == FAIL for r in results)
+    n_warn = sum(r["status"] == WARN for r in results)
+    lines.append(f"\n{n_fail} failure(s), {n_warn} warning(s).")
+    return "\n".join(lines)
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--json", action="store_true", help="Print results as JSON.")
+    args = parser.parse_args(argv)
+    results = run_checks()
+    print(json.dumps(results, indent=2) if args.json else render(results))
+    return 1 if any(r["status"] == FAIL for r in results) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

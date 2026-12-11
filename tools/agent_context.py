@@ -58,11 +58,6 @@ def _answer_gaps(db_path: Optional[Path] = None) -> int:
     """Number of distinct form questions that had no approved answer."""
     try:
         with get_db(db_path) as conn:
-            conn.execute(
-                "CREATE TABLE IF NOT EXISTS answer_gaps "
-                "(question TEXT PRIMARY KEY, topics TEXT, count INTEGER DEFAULT 1, "
-                "last_company TEXT, last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP)"
-            )
             row = conn.execute("SELECT COUNT(*) AS n FROM answer_gaps").fetchone()
             return int(row["n"]) if row else 0
     except Exception:
@@ -113,7 +108,7 @@ def build_context(db_path: Optional[Path] = None) -> Dict[str, Any]:
         actionable.append(
             f"{pipeline['NEW']} NEW job(s) waiting to be ranked — run `python tools/pipeline.py run --skip-ingest`"
         )
-    gaps = _answer_gaps(db_path)
+    gaps = _answer_gaps(db_path) if db_exists else 0
     if gaps > 0:
         actionable.append(
             f"{gaps} unanswered form question(s) — run `python tools/answer_bank.py gaps`"
