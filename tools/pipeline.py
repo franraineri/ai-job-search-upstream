@@ -157,13 +157,81 @@ class RunReport:
     metrics: Dict[str, int] = field(default_factory=dict)
     digest: List[Dict[str, Any]] = field(default_factory=list)
     digest_path: Optional[Path] = None
+    failures: List[str] = field(default_factory=list)  # ids in reports/failures.json recorded by this run
+    log_path: Optional[Path] = None
+    failures_path: Optional[Path] = None
+    db_path: Optional[Path] = None
 
     @property
     def exit_code(self) -> int:
         return 1 if any(s.status == "failed" for s in self.steps) else 0
 
 
+# How to pick each step up again by hand (or by an agent) after it failed; arguments of the run are not repeated.
+STEP_RETRY = {
+    "ingest_ats": "python tools/ingest_ats.py",
+    "ingest_jobspy": "python tools/ingest_jobspy.py",
+    "ingest_boards": "python tools/ingest_boards.py",
+    "ingest_crawl": "python tools/ingest_crawl.py",
+    "rank": "python tools/pipeline.py run --skip-ingest --skip-resolve",
+    "resolve_links": "python tools/resolve_ats.py",
+    "gmail_sync": "python -m tools gmail",
+    "close_stale": "python tools/pipeline.py run --skip-ingest --skip-resolve",
+}
+
+
+def _record_failure(report: RunReport, step: str, error: Any, item: str = "", retry: str = "", kind: Optional[str] = None,
+                    **context: Any) -> None:
+    """Keep the run going, but leave a trace a person or an agent can pick up (tools/failures.py)."""
+    from tools.failures import record
+    try:
+        entry = record(step, error, item=item, retry=retry or STEP_RETRY.get(step, ""), run_id=report.run_id, context=context, kind=kind,
+                       path=report.failures_path)
+    except OSError as exc:
+        logger.warning(f"could not write the failure register: {exc}")
+        return
+    if entry["id"] not in report.failures:
+        report.failures.append(entry["id"])
+
+
+def _record_item_failures(report: RunReport, name: str, detail: Dict[str, Any]) -> None:
+    """Per-source and per-item failures a step survived (one board down, one employer site hung)."""
+    for source in detail.get("failed_sources") or []:
+        error = ((detail.get("by_source") or {}).get(source) or {}).get("error", "source failed")
+        _record_failure(report, name, error, item=source, retry=f"python tools/ingest_boards.py --sources {source}")
+    for line in detail.get("failed_companies") or []:
+        company, _, error = str(line).partition(": ")
+        _record_failure(report, name, error or line, item=company, retry="python tools/ingest_ats.py")
+    for site, count in (detail.get("site_errors_by_site") or {}).items():
+        last = (detail.get("site_last_error") or {}).get(site, "")
+        _record_failure(report, name, f"{count} error(s) from {site} this run" + (f"; last: {last}" if last else ""), item=site,
+                        retry=f"python tools/ingest_jobspy.py --site {site}", kind="transient")
+    for err in detail.get("errors") or []:
+        if isinstance(err, dict) and err.get("job_id"):
+            _record_failure(report, name, err.get("error", "failed"), item=f"job {err['job_id']} {err.get('company', '')}".strip(),
+                            retry=f"python tools/resolve_ats.py --job-id {err['job_id']}")
+
+
+def _checkpoint(report: RunReport) -> None:
+    """Save the steps finished so far on the run's row, so an interrupted run can be resumed from where it stopped."""
+    if report.run_id is None:
+        return
+    try:
+        with get_db(report.db_path) as conn:
+            conn.execute("UPDATE pipeline_runs SET steps = ? WHERE id = ?",
+                         (json.dumps([s.__dict__ for s in report.steps], default=str), report.run_id))
+    except sqlite3.Error as exc:
+        logger.warning(f"checkpoint not saved: {exc}")
+
+
 def _run_step(report: RunReport, name: str, fn: Callable[[], Optional[Dict[str, Any]]], enabled: bool = True) -> Dict[str, Any]:
+    try:
+        return _run_step_inner(report, name, fn, enabled)
+    finally:
+        _checkpoint(report)
+
+
+def _run_step_inner(report: RunReport, name: str, fn: Callable[[], Optional[Dict[str, Any]]], enabled: bool = True) -> Dict[str, Any]:
     if not enabled:
         report.steps.append(StepResult(name, "skipped"))
         return {}
@@ -171,11 +239,13 @@ def _run_step(report: RunReport, name: str, fn: Callable[[], Optional[Dict[str, 
     try:
         detail = fn() or {}
         report.steps.append(StepResult(name, "ok", round(time.time() - started, 1), detail))
+        _record_item_failures(report, name, detail)
         return detail
     except Exception as exc:
         message = f"{type(exc).__name__}: {str(exc)[:200]}"
         logger.error(f"Step '{name}' failed: {message}")
         report.steps.append(StepResult(name, "failed", round(time.time() - started, 1), error=message))
+        _record_failure(report, name, exc)
         return {}
 
 
@@ -264,11 +334,29 @@ def run_pipeline(
     ingesters: Optional[Dict[str, Callable[[Optional[Path]], Dict[str, Any]]]] = None,
     reports_dir: Optional[Path] = None,
 ) -> RunReport:
+    """Every step runs even when an earlier one fails; failures go to reports/failures.json and the full log of the run to
+    reports/logs/run-<time>.jsonl, so a person or an agent can finish what failed later (tools/failures.py)."""
+    from tools.logger import run_log
+    logs = Path(reports_dir) / "logs" if reports_dir else Path(os.environ.get("AI_JOB_SEARCH_LOG_DIR") or REPORTS_DIR / "logs")
+    log_path = logs / f"run-{datetime.now().strftime('%Y%m%d-%H%M%S')}.jsonl"
+    with run_log(log_path):
+        return _run_pipeline(opts, db_path, profile_path, llm_client, ingesters, reports_dir, log_path)
+
+
+def _run_pipeline(
+    opts: Optional[Options],
+    db_path: Optional[Path],
+    profile_path: Optional[Path],
+    llm_client: Any,
+    ingesters: Optional[Dict[str, Callable[[Optional[Path]], Dict[str, Any]]]],
+    reports_dir: Optional[Path],
+    log_path: Optional[Path] = None,
+) -> RunReport:
     from tools.ranker import run_ranker
 
     opts = opts or Options()
     ingesters = ingesters or default_ingesters(opts)
-    report = RunReport()
+    report = RunReport(log_path=log_path, failures_path=(Path(reports_dir) / "failures.json") if reports_dir else None, db_path=db_path)
     init_db(db_path)
 
     with RunLock(db_path):
@@ -280,7 +368,8 @@ def run_pipeline(
                 "UPDATE pipeline_runs SET status = 'aborted', finished_at = COALESCE(finished_at, datetime('now')), "
                 "notes = COALESCE(notes, 'process ended before the run finished') WHERE status = 'running'"
             )
-            report.run_id = conn.execute("INSERT INTO pipeline_runs (status) VALUES ('running')").lastrowid
+            report.run_id = conn.execute("INSERT INTO pipeline_runs (status, options) VALUES ('running', ?)",
+                                         (json.dumps(opts.__dict__, default=str),)).lastrowid
             conn.commit()
             new_before = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
 
@@ -294,6 +383,8 @@ def run_pipeline(
                     report.warnings.append(f"{detail['companies_failed']} ATS source(s) failed; see the log for the names")
                 if detail.get("site_errors"):
                     report.warnings.append(f"JobSpy reported {detail['site_errors']} site error(s)")
+                if detail.get("failed_sources"):
+                    report.warnings.append(f"job board source(s) failed: {', '.join(detail['failed_sources'])}")
 
             def close_stale() -> Dict[str, Any]:
                 with get_db(db_path) as c:
@@ -311,12 +402,20 @@ def run_pipeline(
                 )
                 return {"evaluated": len(results), "shortlisted": sum(1 for r in results if r["status"] == STATUS_SHORTLISTED)}
 
+            def skip_applied() -> Dict[str, Any]:
+                from tools.db import mark_already_applied
+                with get_db(db_path) as c:
+                    marked = mark_already_applied(c)
+                return {"set_aside": len(marked), "jobs": [j for j, _ in marked][:20]}
+            _run_step(report, "skip_applied", skip_applied)  # before ranking: a position already applied to costs nothing
             rank_detail = _run_step(report, "rank", rank)
             def resolve_links() -> Dict[str, Any]:
                 from tools.resolve_ats import resolve_pending
                 stats = resolve_pending(db_path=db_path)
-                return {k: stats[k] for k in ("checked", "resolved", "by_link", "by_board")} | {"unresolved": len(stats["unresolved"])}
+                return {k: stats[k] for k in ("checked", "resolved", "by_link", "by_board", "skipped_recent", "deferred", "errors")} \
+                    | {"unresolved": len(stats["unresolved"])}
             _run_step(report, "resolve_links", resolve_links, enabled=not opts.skip_resolve)
+            _run_step(report, "skip_applied_resolved", skip_applied, enabled=not opts.skip_resolve)  # a resolved URL can reveal one
 
             def gmail_sync_step() -> Dict[str, Any]:
                 from tools.gmail_sync import run_sync
@@ -326,11 +425,17 @@ def run_pipeline(
                     "drafts": summary.drafts_created,
                     "forms": len(summary.form_links_found),
                 }
-                if summary.form_links_found:
-                    report.warnings.append(
-                        f"gmail_sync: {len(summary.form_links_found)} formulario(s) detectado(s) en "
-                        + ", ".join(f"app #{a} {c}" for a, c, _ in summary.form_links_found)
-                    )
+                from tools.failures import record
+                fresh = []
+                for app_id, company, link in summary.form_links_found:
+                    # A follow-up form from an employer is a task for you; it is listed once and counted, not warned every run.
+                    entry = record("gmail_form", f"employer sent a form to complete: {link}", item=f"app {app_id} {company}",
+                                   owner="user", kind="needs_human", run_id=report.run_id, context={"link": link}, path=report.failures_path)
+                    if entry["count"] == 1:
+                        fresh.append(f"app #{app_id} {company}")
+                if fresh:
+                    report.warnings.append(f"gmail_sync: {len(fresh)} new form(s) from employers: " + ", ".join(fresh)
+                                           + " (python -m tools failures --owner user)")
                 for err in summary.errors:
                     report.warnings.append(f"gmail_sync: {err}")
                 return detail
@@ -392,6 +497,8 @@ def _write_last_run_json(folder: Path, report: "RunReport", counts: Dict[str, An
         "warnings": report.warnings,
         "digest": report.digest,
         "digest_path": str(report.digest_path) if report.digest_path else None,
+        "log_path": str(report.log_path) if report.log_path else None,
+        "failures": report.failures,
         "next_actions": _next_action_list(),
     }
     (folder / "last_run.json").write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
@@ -407,8 +514,14 @@ def prepare_applications(
     out_root: Optional[Path] = None,
     redo: bool = False,
     review_model: bool = True,
+    check_forms: Optional[bool] = None,
+    form_check: Optional[Callable[[Any, int], Optional[Dict[str, Any]]]] = None,
 ) -> Dict[str, Any]:
     """Tailor a CV and cover letter for the best shortlisted jobs and list what is ready to submit.
+
+    With `check_forms`, a ready job on Greenhouse, Ashby or Lever has its form read through the ATS API (no browser): the
+    packet says which required questions have no answer yet (they are added to the answer bank's gaps) and whether one of
+    them rules the candidate out. A form that cannot be read is recorded in reports/failures.json and the job stays ready.
 
     Nothing is sent. Each ready job comes with the exact `browser_apply.py` command; the human still reviews
     the form and clicks Submit.
@@ -423,6 +536,8 @@ def prepare_applications(
             results += run_tailor(job_id=job_id, min_score=min_score, db_path=db_path, profile_path=profile_path, out_root=root, redo=redo, review_model=review_model)
     else:
         results = run_tailor(limit=limit, min_score=min_score, db_path=db_path, profile_path=profile_path, out_root=root, redo=redo, review_model=review_model)
+    if check_forms is None:
+        check_forms = os.environ.get("AI_JOB_SEARCH_FORM_CHECK", "on").strip().lower() not in {"off", "0", "false", "no"}
     packets: List[Dict[str, Any]] = []
     with get_db(db_path) as conn:
         for res in results:
@@ -432,7 +547,17 @@ def prepare_applications(
                 (res["job_id"],)).fetchone()
             url = application_url(row["url"], row["portal"] or "") if row else ""
             ready = res["status"] == "READY_TO_APPLY"
+            form: Optional[Dict[str, Any]] = None
+            if check_forms and ready and bool(url) and host_allowed(url):  # resolved below from AI_JOB_SEARCH_FORM_CHECK when None
+                form = _check_form_safely(conn, res["job_id"], res["company"], profile_path, form_check, reports_dir)
+                if form and form.get("missing_required"):
+                    res.setdefault("messages", []).append(f"form: {len(form['missing_required'])} required question(s) with no answer yet: "
+                                                          + "; ".join(m[:60] for m in form["missing_required"][:5])
+                                                          + " (python tools/answer_bank.py suggest)")
+                if form and form.get("ineligible"):
+                    res.setdefault("messages", []).append(f"form: requires '{form['ineligible'][:120]}', which no truthful answer meets")
             packets.append({
+                "form": form,
                 "job_id": res["job_id"], "company": res["company"], "title": res["title"], "status": res["status"],
                 "score": row["overall_score"] if row else None, "location": row["location"] if row else "",
                 "folder": res.get("folder", ""), "url": url, "messages": res.get("messages", []),
@@ -445,6 +570,26 @@ def prepare_applications(
     path = folder / f"applications-{datetime.now().strftime('%Y%m%d-%H%M%S')}.md"
     path.write_text(render_packets(packets), encoding="utf-8")
     return {"packets": packets, "report": path}
+
+
+def _check_form_safely(conn: Any, job_id: int, company: str, profile_path: Optional[Path],
+                       form_check: Optional[Callable[[Any, int], Optional[Dict[str, Any]]]], reports_dir: Optional[Path]) -> Optional[Dict[str, Any]]:
+    """Read the form through the ATS API; any error is recorded for later and never stops the batch."""
+    try:
+        if form_check is not None:
+            return form_check(conn, job_id)
+        from tools.form_schema import check_job
+        from tools.profile_manager import DEFAULT_PROFILE_FILE, load_profile
+        return check_job(conn, job_id, load_profile(profile_path or DEFAULT_PROFILE_FILE))
+    except Exception as exc:
+        from tools.failures import record
+        logger.warning(f"Form of job {job_id} not read before opening it: {type(exc).__name__}: {str(exc)[:120]}")
+        try:
+            record("form_check", exc, item=f"job {job_id} {company}", retry=f"python tools/form_schema.py --job-id {job_id}",
+                   path=(Path(reports_dir) / "failures.json") if reports_dir else None)
+        except OSError:
+            pass
+        return None
 
 
 def render_packets(packets: List[Dict[str, Any]]) -> str:
@@ -540,6 +685,14 @@ def apply_ready(
                 break
         results.append({**dict(row), "outcome": outcome, "log": out.getvalue()})
         safe_print(f"  [{outcome}] #{row['id']} {row['company']} - {row['title']}")
+        if str(outcome).startswith("error"):
+            from tools.failures import record
+            try:
+                record("apply", outcome, item=f"job {row['id']} {row['company']}", retry=f"python tools/browser_apply.py --job-id {row['id']}",
+                       context={"title": row["title"], "log_tail": out.getvalue()[-1500:]},
+                       path=(Path(reports_dir) / "failures.json") if reports_dir else None)
+            except OSError:
+                pass
     folder = Path(reports_dir) if reports_dir else REPORTS_DIR
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"apply-batch-{datetime.now().strftime('%Y%m%d-%H%M%S')}.md"
@@ -548,6 +701,52 @@ def apply_ready(
         lines += [f"## [{r['outcome']}] #{r['id']} {r['company']} - {r['title']}", "", "```text", r["log"].strip() or "(no output)", "```", ""]
     path.write_text("\n".join(lines), encoding="utf-8")
     return {"results": results, "report": path}
+
+
+RESUMABLE_FAILURE_STEPS = ("ingest_ats", "ingest_jobspy", "ingest_boards", "ingest_crawl", "resolve_links", "form_check")
+
+
+def resume_plan(db_path: Optional[Path] = None, run_id: Optional[int] = None) -> Optional[Dict[str, Any]]:
+    """What resuming the last run (or `run_id`) means: its options minus the steps that finished. None when there is no run."""
+    with get_db(db_path) as conn:
+        row = conn.execute("SELECT id, status, steps, options FROM pipeline_runs " + ("WHERE id = ?" if run_id else "ORDER BY id DESC LIMIT 1"),
+                           (run_id,) if run_id else ()).fetchone()
+    if row is None:
+        return None
+    done = {s["name"] for s in json.loads(row["steps"] or "[]") if s.get("status") == "ok"}
+    failed = [s["name"] for s in json.loads(row["steps"] or "[]") if s.get("status") == "failed"]
+    try:
+        saved = json.loads(row["options"] or "{}")
+    except ValueError:
+        saved = {}
+    opts = Options(**{k: v for k, v in saved.items() if k in Options.__dataclass_fields__})
+    opts.sources = [src for src in opts.sources if f"ingest_{src}" not in done] if not opts.skip_ingest else []
+    opts.skip_ingest = not opts.sources
+    opts.skip_resolve = opts.skip_resolve or "resolve_links" in done
+    return {"run_id": row["id"], "status": row["status"], "done": sorted(done), "failed": failed, "options": opts}
+
+
+def resume_last_run(db_path: Optional[Path] = None, run_id: Optional[int] = None, reports_dir: Optional[Path] = None,
+                    retry: Optional[Callable[[str], int]] = None, runner: Optional[Callable[..., RunReport]] = None) -> Dict[str, Any]:
+    """Finish what a run left: re-run its unfinished or failed steps with the same options (every step skips what is already in
+    the database), then retry the sources and items that failed inside a step. A person's tasks are listed, not retried."""
+    plan = resume_plan(db_path, run_id)
+    if plan is None:
+        return {"resumed": False, "reason": "no run recorded yet"}
+    from tools import failures as register
+    path = (Path(reports_dir) / "failures.json") if reports_dir else None
+    pending = [f for f in register.open_failures(path=path) if f.get("last_run_id") == plan["run_id"] and f.get("step") in RESUMABLE_FAILURE_STEPS]
+    if plan["status"] in ("ok", "partial") and not plan["failed"] and not pending:
+        return {"resumed": False, "reason": f"run #{plan['run_id']} finished every step", **plan}
+    report = None
+    if plan["status"] in ("aborted", "running", "failed") or plan["failed"]:
+        report = (runner or run_pipeline)(plan["options"], db_path=db_path, reports_dir=reports_dir)
+    retried = {}
+    for f in pending:
+        if f.get("owner") == "agent" and f.get("retry"):
+            retried[f["id"]] = (retry or (lambda key: register.retry(key, path=path)))(f["id"])
+    people = register.open_failures("user", path=path)
+    return {"resumed": True, **plan, "report": report, "retried": retried, "for_you": len(people)}
 
 
 def plan_run(opts: Options, db_path: Optional[Path] = None, profile_path: Optional[Path] = None) -> Dict[str, Any]:
@@ -664,6 +863,14 @@ def _next_action_list(db_path: Optional[Path] = None) -> List[Dict[str, Any]]:
                 "reason": f"{n_new} NEW job(s) waiting to be ranked",
                 "command": "python tools/pipeline.py run --skip-ingest",
             })
+        try:
+            from tools.failures import open_failures
+            mine = open_failures("user")
+            if mine:
+                actions.append({"priority": 2, "reason": f"{len(mine)} failure(s) only you can finish (CAPTCHA, login, answers)",
+                                "command": "python -m tools failures --owner user"})
+        except Exception:
+            pass
         if not actions:
             actions.append({
                 "priority": 4,
@@ -749,6 +956,10 @@ def render_summary(report: RunReport) -> str:
         lines.append("\nNo new shortlisted postings.")
     if report.digest_path:
         lines.append(f"Digest saved to {report.digest_path}")
+    if report.failures:
+        lines.append(f"{len(report.failures)} failure(s) recorded for later: python -m tools failures")
+    if report.log_path:
+        lines.append(f"Full log: {report.log_path}")
     return "\n".join(lines)
 
 
@@ -782,6 +993,9 @@ def build_parser() -> argparse.ArgumentParser:
     apply.add_argument("--limit", type=int, default=None, help="Stop after this many submitted")
     apply.add_argument("--cdp-url", default=None, help="Attach to the Chrome started by tools/browser_profile.py")
     apply.add_argument("--check", action="store_true", help="Fill and review only; send nothing")
+    resume = sub.add_parser("resume", help="Finish what the last run left: unfinished or failed steps, then failed sources and items")
+    resume.add_argument("--run-id", type=int, default=None)
+    resume.add_argument("--dry-run", action="store_true", help="Only show what would be resumed")
     sub.add_parser("status", help="Show runs, counts, LLM spend and backups")
     sub.add_parser("next", help="Print the single most actionable next command for the current state")
     digest = sub.add_parser("digest", help="Print shortlisted jobs evaluated recently")
@@ -791,6 +1005,31 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[List[str]] = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "resume":
+        if args.dry_run:
+            plan = resume_plan(run_id=args.run_id)
+            if plan is None:
+                safe_print("No run recorded yet.")
+                return 0
+            o = plan["options"]
+            safe_print(f"Run #{plan['run_id']} ({plan['status']}): done {', '.join(plan['done']) or 'nothing'}; failed {', '.join(plan['failed']) or 'none'}")
+            if plan["status"] in ("ok", "partial") and not plan["failed"]:
+                safe_print("Every step finished; resume would only retry the sources recorded as failed: python -m tools failures")
+                return 0
+            safe_print(f"Resume would ingest {', '.join(o.sources) or 'nothing'}, rank, {'skip' if o.skip_resolve else 'run'} link resolution, "
+                       "then retry the failed sources: python -m tools failures")
+            return 0
+        outcome = resume_last_run(run_id=args.run_id)
+        if not outcome["resumed"]:
+            safe_print(f"Nothing to resume: {outcome['reason']}.")
+            return 0
+        if outcome.get("report") is not None:
+            safe_print(render_summary(outcome["report"]))
+        for key, code in outcome["retried"].items():
+            safe_print(f"  retried failure {key}: {'ok' if code == 0 else f'exit {code}'}")
+        if outcome["for_you"]:
+            safe_print(f"{outcome['for_you']} task(s) need you: python -m tools failures --owner user")
+        return 0
     if args.command == "status":
         safe_print(render_status())
         return 0

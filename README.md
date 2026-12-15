@@ -80,13 +80,13 @@ The framework encodes career guidance best practices, including structured evalu
 
 ### What you need
 
-| | |
-|---|---|
-| **[Claude Code](https://claude.com/claude-code)** | The CLI. No free tier: a Claude Pro/Max/Team subscription or Anthropic API credits (pay-per-token, usually cheaper for occasional use). |
-| **Python 3.10+** | For the tools in `tools/`. |
-| **[Bun](https://bun.sh)** | Runs the job portal CLI tools you copy in from community-portals. |
-| **LaTeX** | A distribution with `lualatex` and `xelatex`: [TeX Live](https://tug.org/texlive/), [MacTeX](https://tug.org/mactex/), [TinyTeX](https://yihui.org/tinytex/), or [MiKTeX](https://miktex.org/). |
-| **pypdf** *(optional)* | `pip install pypdf` for `/apply`'s ATS parseability check. |
+|                                                   |                                                                                                                                                                                                 |
+|---------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **[Claude Code](https://claude.com/claude-code)** | The CLI. No free tier: a Claude Pro/Max/Team subscription or Anthropic API credits (pay-per-token, usually cheaper for occasional use).                                                         |
+| **Python 3.10+**                                  | For the tools in `tools/`.                                                                                                                                                                      |
+| **[Bun](https://bun.sh)**                         | Runs the job portal CLI tools you copy in from community-portals.                                                                                                                               |
+| **LaTeX**                                         | A distribution with `lualatex` and `xelatex`: [TeX Live](https://tug.org/texlive/), [MacTeX](https://tug.org/mactex/), [TinyTeX](https://yihui.org/tinytex/), or [MiKTeX](https://miktex.org/). |
+| **pypdf** *(optional)*                            | `pip install pypdf` for `/apply`'s ATS parseability check.                                                                                                                                      |
 
 <details>
 <summary>Fine print: other agents, LaTeX engines, PDF text extraction</summary>
@@ -179,22 +179,22 @@ This runs the full workflow: evaluate fit, draft CV + cover letter, review with 
 
 `/setup`, `/scrape`, and `/apply` form the core workflow. Ten more commands extend it once your profile is in place.
 
-| Command | What it does |
-|---|---|
-| **`/setup`** | Builds your profile from your documents, a pasted CV, or an interview |
-| **`/scrape`** | Searches job portals for postings that match your profile |
-| **`/apply`** | Evaluates fit, then drafts, reviews, and compiles a tailored CV and cover letter |
-| `/rank` | Batch-scores a scrape into a ranked shortlist |
-| `/interview` | Builds a stage-specific prep pack and runs a mock interview |
-| `/outcome` | Records results, archives what you sent, and drafts follow-ups |
-| `/gmail-sync` | Proposes application status updates from your Gmail |
-| `/notion-sync` | Publishes a read-only view of your pipeline to Notion |
-| `/html-report` | Generates an offline dashboard of your applications |
-| `/expand` | Adds competencies found in your public profiles and course syllabi |
-| `/upskill` | Maps your skill gaps and builds a learning plan |
-| `/add-template` | Registers your own CV or cover letter template |
-| `/add-portal` | Generates a search skill for a job board in your market |
-| `/reset` | Wipes profile data or documents - see [Starting over](#starting-over) |
+| Command         | What it does                                                                     |
+|-----------------|----------------------------------------------------------------------------------|
+| **`/setup`**    | Builds your profile from your documents, a pasted CV, or an interview            |
+| **`/scrape`**   | Searches job portals for postings that match your profile                        |
+| **`/apply`**    | Evaluates fit, then drafts, reviews, and compiles a tailored CV and cover letter |
+| `/rank`         | Batch-scores a scrape into a ranked shortlist                                    |
+| `/interview`    | Builds a stage-specific prep pack and runs a mock interview                      |
+| `/outcome`      | Records results, archives what you sent, and drafts follow-ups                   |
+| `/gmail-sync`   | Proposes application status updates from your Gmail                              |
+| `/notion-sync`  | Publishes a read-only view of your pipeline to Notion                            |
+| `/html-report`  | Generates an offline dashboard of your applications                              |
+| `/expand`       | Adds competencies found in your public profiles and course syllabi               |
+| `/upskill`      | Maps your skill gaps and builds a learning plan                                  |
+| `/add-template` | Registers your own CV or cover letter template                                   |
+| `/add-portal`   | Generates a search skill for a job board in your market                          |
+| `/reset`        | Wipes profile data or documents - see [Starting over](#starting-over)            |
 
 <details>
 <summary><b>Full command reference</b></summary>
@@ -258,6 +258,18 @@ python tools/pipeline.py digest --hours 48  # re-print shortlisted jobs from the
 
 After each `run`, `reports/last_run.json` is written alongside the markdown digest. It contains the full structured result — steps, counts, LLM usage, digest jobs, and next actions — so any tool or agent can read the state without parsing text.
 
+**Job sources.** Besides ATS boards (`config/companies.yaml`) and JobSpy, `tools/ingest_boards.py` reads remote job boards with open APIs or feeds (RemoteOK, Remotive, Himalayas, We Work Remotely, Hacker News, Jobicy, Arbeitnow, Working Nomads, Get on Board, 4dayweek, Landing.jobs, any RSS feed under `rss_feeds`), Adzuna and Jooble with a free key in `.env`, and quantum sources (qubitsok, quantum.jobs, quantumjobslist, Intern Insider, Physics World and Physics Today feeds, INSPIRE-HEP, and the IBM, Amazon and Google careers searches). `python -m tools boards --dry-run` shows what each would bring. `python tools/ats_prober.py --from-db --follow-redirects --add` adds the employers whose ATS links appear in stored postings.
+
+**Failures and resuming.** A failed step never stops a run. It is recorded in `reports/failures.json` with who should finish it (you or an agent) and the command to retry it, and the full log of each run is written to `reports/logs/`:
+
+```bash
+python -m tools failures               # open failures: for you, for an agent
+python -m tools failures retry <id>    # run its retry command
+python -m tools resume                 # finish what the last run left
+```
+
+**One application per position.** The same position is recognised across boards, reposts and the employer's own ATS (by every URL it had and its ATS posting id) and is set aside before ranking. Record applications you sent elsewhere with `python tools/applications.py add --company X --title Y --url U`.
+
 ### Role presets
 
 Pick your specialty once and the search, the target companies and the scoring keywords follow. Nothing tracked is edited: overrides go to the git-ignored `config/local/`. See [GUIA_DE_USO.md](GUIA_DE_USO.md).
@@ -288,6 +300,8 @@ python tools/preflight.py --job-id N         # review a prepared application bef
 - `pipeline.py apply` (and `browser_apply.py --auto`) submits READY_TO_APPLY applications that pass the same gates, one per company. Add `--check` to fill and review without sending anything.
 
 It never solves CAPTCHAs and never answers a question that has no approved answer. Read [config/PREFERENCES.md](config/PREFERENCES.md) and run with `--check` first. The scheduled daily run (`python -m tools schedule`) only ingests, ranks and writes a digest; it never applies.
+
+**Forms.** Before opening a Greenhouse, Ashby or Lever form, `prepare` reads it through the ATS API and lists the required questions with no answer yet (`python tools/form_schema.py --job-id N`). An optional AI form agent (`tools/form_agent.py`, local Ollama or remote, off by default) can fill what the rules left; it never submits. What you type on a form you send is kept and reused on later forms.
 
 ### Answer bank
 
@@ -347,15 +361,15 @@ python tools/lint_skills.py
 
 If you prefer editing files directly instead of using `/setup`:
 
-| File | What to change |
-|------|---------------|
-| `CLAUDE.md` | Your full profile (name, education, experience, skills, goals) |
-| `01-candidate-profile.md` | Structured version of your CV data |
-| `02-behavioral-profile.md` | Your behavioral assessment or self-assessment |
-| `04-job-evaluation.md` | Skill match areas, career goals, motivation filters |
-| `05-cv-templates.md` | Profile statement templates for different role types |
-| `07-interview-prep.md` | Your STAR examples from actual experience |
-| `search-queries.md` | Job search queries for your skills and location |
+| File                       | What to change                                                 |
+|----------------------------|----------------------------------------------------------------|
+| `CLAUDE.md`                | Your full profile (name, education, experience, skills, goals) |
+| `01-candidate-profile.md`  | Structured version of your CV data                             |
+| `02-behavioral-profile.md` | Your behavioral assessment or self-assessment                  |
+| `04-job-evaluation.md`     | Skill match areas, career goals, motivation filters            |
+| `05-cv-templates.md`       | Profile statement templates for different role types           |
+| `07-interview-prep.md`     | Your STAR examples from actual experience                      |
+| `search-queries.md`        | Job search queries for your skills and location                |
 
 ### Updating your search queries
 

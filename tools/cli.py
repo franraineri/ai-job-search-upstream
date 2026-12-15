@@ -13,6 +13,7 @@ PASSTHROUGH = {"allow_extra_args": True, "ignore_unknown_options": True, "help_o
 COMMANDS: Dict[str, Tuple[str, List[str], str]] = {
     "run": ("tools.pipeline", ["run"], "Ingest, rank and digest."),
     "next": ("tools.pipeline", ["next"], "The single most actionable command right now."),
+    "resume": ("tools.pipeline", ["resume"], "Finish what the last run left (failed or unfinished steps, failed sources)."),
     "status": ("tools.pipeline", ["status"], "Counts by status, ready applications, LLM spend."),
     "prepare": ("tools.pipeline", ["prepare"], "Tailor documents for the best shortlisted jobs."),
     "digest": ("tools.pipeline", ["digest"], "Recently evaluated shortlisted jobs."),
@@ -30,11 +31,13 @@ COMMANDS: Dict[str, Tuple[str, List[str], str]] = {
     "reply": ("tools.draft_reply", [], "Prepare Gmail draft replies."),
     "queue": ("tools.human_queue", [], "Applications only a person can finish."),
     "audit": ("tools.audit_applications", [], "Audit what was sent."),
+    "boards": ("tools.ingest_boards", [], "Remote job boards and feeds (--dry-run, --sources)."),
     "ats": ("tools.ats_prober", [], "Find which ATS a company uses."),
     "resolve": ("tools.resolve_ats", [], "Resolve board postings to the company's own ATS."),
     "preset": ("tools.presets", [], "Role presets."),
     "mcp": ("tools.mcp_server", [], "MCP server over stdio."),
     "doctor": ("tools.doctor", [], "Check the local setup: tools, profile, keys."),
+    "failures": ("tools.failures", [], "Failures recorded by runs: list, show, retry, resolve."),
 }
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help="ai-job-search command line.")

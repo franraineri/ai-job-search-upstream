@@ -128,7 +128,7 @@ class RunTests(PipelineCase):
         self.assertEqual((report.status, report.exit_code), ("ok", 0))
         steps = {s.name: s.status for s in report.steps}
         self.assertEqual(steps, {"backup": "ok", "ingest_ats": "ok", "ingest_jobspy": "ok", "ingest_boards": "ok", "ingest_crawl": "skipped",
-                                 "close_stale": "skipped", "rank": "ok", "resolve_links": "ok", **({} if "gmail_sync" not in steps else {"gmail_sync": steps["gmail_sync"]})})
+                                 "close_stale": "skipped", "skip_applied": "ok", "rank": "ok", "resolve_links": "ok", "skip_applied_resolved": "ok", **({} if "gmail_sync" not in steps else {"gmail_sync": steps["gmail_sync"]})})
         self.assertEqual(len(report.digest), 2)
         self.assertTrue(report.digest_path.exists())
         text = report.digest_path.read_text(encoding="utf-8")

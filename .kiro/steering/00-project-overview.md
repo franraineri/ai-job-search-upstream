@@ -36,12 +36,12 @@ To search for a different role (QA tester, designer, ...), read `.claude/skills/
 
 ## What runs LLM calls
 
-| Module | Purpose |
-|--------|---------|
-| `tools/ranker.py` | Score job fit 0-10 |
-| `tools/cover_letter.py` | Review assembled letter |
-| `tools/answer_bank.py` | Combine bank entries for form answers; `suggest` subcommand |
-| `tools/preflight.py` | Advisory review before Submit |
+| Module                  | Purpose                                                     |
+|-------------------------|-------------------------------------------------------------|
+| `tools/ranker.py`       | Score job fit 0-10                                          |
+| `tools/cover_letter.py` | Review assembled letter                                     |
+| `tools/answer_bank.py`  | Combine bank entries for form answers; `suggest` subcommand |
+| `tools/preflight.py`    | Advisory review before Submit                               |
 
 No API key → keyword heuristic fallback. Cost preview: `--dry-run`.
 
@@ -49,6 +49,10 @@ No API key → keyword heuristic fallback. Cost preview: `--dry-run`.
 
 `python -m tools <command>` runs any tool (`run`, `next`, `status`, `prepare`, `rank`, `gmail`, `queue`, ...; list with `--help`). It is the same as `python tools/<x>.py`, and arguments pass through unchanged.
 Daily unattended run: `python -m tools schedule install|status|uninstall` (launchd; ingest + rank + digest only, it never applies).
+
+## When something failed
+
+Runs never stop for a failed step. Read `python -m tools failures --owner agent --json` (owner, kind, retry command), the run log in `reports/logs/`, then fix or `python -m tools failures retry <id>`. `python -m tools resume` finishes an interrupted run.
 
 ## Hard rules
 
@@ -60,6 +64,8 @@ Daily unattended run: `python -m tools schedule install|status|uninstall` (launc
 6. Read config with `tools.config_loader.load_config("x.yaml")` or `load_layered(path)`, and the profile with `tools.profile_manager.load_profile()`. Never `yaml.safe_load` them directly: `config/local/` overrides would be ignored. One profile loader exists; do not add another.
 7. External GETs go through `tools.net.get_with_retry` (retries, disk cache in `.cache/http`; `cache_ttl=0` forces a fresh read). No direct `requests.get`. Exceptions: `fetch_page.py` (robots-gated curl) and localhost calls (Chrome CDP, Ollama).
 8. A user-facing tool gets an entry in `COMMANDS` in `tools/cli.py`, and a test.
+9. Never apply twice to one position: `db.find_prior_application` and the `skip_applied` pipeline step decide; do not bypass them.
+10. The form agent (`tools/form_agent.py`) never submits.
 
 ## Never commit
 

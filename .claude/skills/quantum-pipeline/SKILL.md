@@ -36,39 +36,45 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 brew install typst                              # only needed for tailor
 ```
 
-| Need                     | How                                                                                                                                        |
-|--------------------------|--------------------------------------------------------------------------------------------------------------------------------------------|
+| Need                     | How                                                                                                                                                                                                    |
+|--------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Candidate profile        | `profile/master_profile.yaml` (git-ignored). A neutral placeholder is created on first use and `browser_apply` refuses it; replace it with your data (template: `profile/master_profile.example.yaml`) |
-| LLM ranking (optional)   | `OPENAI_API_KEY` in the environment or `.env`. Without it the keyword heuristic ranks                                                      |
-| OpenAI-compatible server | `OPENAI_BASE_URL`. Model with `AI_JOB_SEARCH_MODEL` (default `gpt-4o-mini`)                                                                |
-| Another database         | `AI_JOB_SEARCH_DB=/path/to/file.db`                                                                                                        |
-| Chrome profile for apply | `AI_JOB_SEARCH_CHROME_PROFILE`                                                                                                             |
+| LLM ranking (optional)   | `OPENAI_API_KEY` in the environment or `.env`. Without it the keyword heuristic ranks                                                                                                                  |
+| OpenAI-compatible server | `OPENAI_BASE_URL`. Model with `AI_JOB_SEARCH_MODEL` (default `gpt-4o-mini`)                                                                                                                            |
+| Another database         | `AI_JOB_SEARCH_DB=/path/to/file.db`                                                                                                                                                                    |
+| Chrome profile for apply | `AI_JOB_SEARCH_CHROME_PROFILE`                                                                                                                                                                         |
 
 Never put real personal data in a tracked file. `profile/master_profile.yaml`, `.env` and `job_search.db` stay local.
 
 ## Commands
 Every `python tools/<x>.py` below is also reachable as `python -m tools <name>` (`run`, `next`, `status`, `prepare`, `rank`, `fill`, `bank`, `apps`, `gmail`, `queue`, ...; `python -m tools --help`). Arguments pass through unchanged. `python -m tools schedule install --hour 9` sets a launchd daily run of ingest, rank and digest; it never applies. `schedule status` and `schedule uninstall` manage it.
 
-| Task                                 | Command                                                                                    |
-|--------------------------------------|--------------------------------------------------------------------------------------------|
-| Preview a run and its LLM cost       | `python tools/pipeline.py run --dry-run`                                                   |
-| Full run: ingest, rank, digest       | `python tools/pipeline.py run`                                                             |
-| Rank only what is already stored     | `python tools/pipeline.py run --skip-ingest`                                               |
-| Cap LLM spend                        | `--max-cost 1.50` or `--max-llm-calls 40`                                                  |
-| Re-score after changing preferences  | `python tools/pipeline.py run --skip-ingest --refresh-stale`                               |
-| State of the pipeline                | `python tools/pipeline.py status`                                                          |
-| Re-print recent shortlist            | `python tools/pipeline.py digest --hours 48`                                               |
-| One ingestion source                 | `python tools/ingest_ats.py`, `ingest_jobspy.py`, `ingest_crawl.py`                        |
-| Rank manually                        | `python tools/ranker.py --limit 20` (`--job-id N`, `--dry-run`)                            |
-| Prepare applications for the best shortlisted jobs | `python tools/pipeline.py prepare --limit 3` (`--job-id N`, `--redo` to rebuild)    |
-| Tailor shortlisted jobs              | `python tools/tailor.py --job-id N` (`--dry-run`, `--min-score`)                           |
-| List jobs ready to apply             | `python tools/browser_apply.py --list`                                                     |
-| Pre-fill an application              | `python tools/browser_apply.py --job-id N`                                                 |
-| Inspect a live form, read-only       | `python tools/form_probe.py <url> --portal greenhouse:<slug>`                              |
-| Pre-flight review of a prepared application | `python3 tools/preflight.py --job-id N` (`--no-model` for the exact checks only) |
-| Check a pasted posting for injection | `python tools/posting_guard.py --html --in page.html`                                      |
-| Registry of sent applications        | `python tools/applications.py list` (`check --job-id N`, `stage --application-id N --stage interview`) |
-| Profile audit and import             | `python tools/profile_manager.py --audit`, `import_linkedin.py`, `import_github.py <user>` |
+| Task                                               | Command                                                                                                |
+|----------------------------------------------------|--------------------------------------------------------------------------------------------------------|
+| Preview a run and its LLM cost                     | `python tools/pipeline.py run --dry-run`                                                               |
+| Full run: ingest, rank, digest                     | `python tools/pipeline.py run`                                                                         |
+| Rank only what is already stored                   | `python tools/pipeline.py run --skip-ingest`                                                           |
+| Cap LLM spend                                      | `--max-cost 1.50` or `--max-llm-calls 40`                                                              |
+| Re-score after changing preferences                | `python tools/pipeline.py run --skip-ingest --refresh-stale`                                           |
+| State of the pipeline                              | `python tools/pipeline.py status`                                                                      |
+| Re-print recent shortlist                          | `python tools/pipeline.py digest --hours 48`                                                           |
+| One ingestion source                               | `python tools/ingest_ats.py`, `ingest_jobspy.py`, `ingest_crawl.py`                                    |
+| Rank manually                                      | `python tools/ranker.py --limit 20` (`--job-id N`, `--dry-run`)                                        |
+| Prepare applications for the best shortlisted jobs | `python tools/pipeline.py prepare --limit 3` (`--job-id N`, `--redo` to rebuild)                       |
+| Tailor shortlisted jobs                            | `python tools/tailor.py --job-id N` (`--dry-run`, `--min-score`)                                       |
+| List jobs ready to apply                           | `python tools/browser_apply.py --list`                                                                 |
+| Pre-fill an application                            | `python tools/browser_apply.py --job-id N`                                                             |
+| Inspect a live form, read-only                     | `python tools/form_probe.py <url> --portal greenhouse:<slug>`                                          |
+| Pre-flight review of a prepared application        | `python3 tools/preflight.py --job-id N` (`--no-model` for the exact checks only)                       |
+| Check a pasted posting for injection               | `python tools/posting_guard.py --html --in page.html`                                                  |
+| Registry of sent applications                      | `python tools/applications.py list` (`check --job-id N`, `stage --application-id N --stage interview`) |
+| Fetch job boards only (no write)                   | `python -m tools boards --dry-run` (`--sources jobicy getonbrd ibm ...`)                               |
+| Read a form through the ATS API                    | `python tools/form_schema.py --job-id N` (Greenhouse, Ashby, Lever; no browser)                        |
+| Failures recorded by runs                          | `python -m tools failures` (`--owner agent --json`, `show <id>`, `retry <id>`, `resolve <id>`)         |
+| Finish what the last run left                      | `python -m tools resume` (`--dry-run`, `--run-id N`)                                                   |
+| Record an application sent elsewhere               | `python tools/applications.py add --company X --title Y --url U`                                       |
+| Check the local setup                              | `python -m tools doctor`                                                                               |
+| Profile audit and import                           | `python tools/profile_manager.py --audit`, `import_linkedin.py`, `import_github.py <user>`             |
 
 Start every new session with `pipeline.py status`, and run `--dry-run` before any run that could spend LLM money.
 
@@ -88,6 +94,16 @@ Start every new session with `pipeline.py status`, and run `--dry-run` before an
 2. The job becomes `READY_TO_APPLY` only when both checks pass. Otherwise it is `TAILORED`; read the log, fix the cause and tailor again. Never edit the database to force it.
 3. Show the user the PDFs, then `python tools/browser_apply.py --job-id N` after they approve.
 4. The tool fills identity, location and education fields, uploads the CV and stops. The education block uses the highest completed degree; mark a degree still in progress with `completed: false` in the profile. The **user** reviews the form, answers visa and sponsorship questions, solves any CAPTCHA and clicks Submit. Only when they type `applied` is the application recorded and the company cooldown started.
+
+**When a step fails.** A run never stops for a failed step, source or item: it records it in `reports/failures.json` with an owner (`agent` for exceptions, HTTP errors and timeouts; `user` for CAPTCHAs, logins and answers only the candidate can give), a kind (`transient`, `bug`, `needs_human`) and the exact retry command, and goes on. The same failure seen again is counted, not duplicated. Every run also writes its full log as JSON lines to `reports/logs/run-<time>.jsonl` (path in `reports/last_run.json`). As an agent: read `python -m tools failures --owner agent --json`, investigate with `show <id>` and the run log, fix or `retry <id>`; list the `user` ones for the candidate. `python -m tools resume` re-runs the steps a run did not finish (each step skips what is already in the database) and retries the sources that failed inside a finished one.
+
+**Never apply twice.** Every URL a job was known by and its ATS posting id (Greenhouse, Lever, Ashby, Workday, LinkedIn, ...) are stored, so the same position reached through another board, a repost or the employer's own ATS is recognised. Before ranking (and again after link resolution) the pipeline sets such jobs aside as IGNORED; `tailor` and `browser_apply` refuse them too. An application sent outside the tool is recorded with `applications.py add`.
+
+**Reusing what was done.** Each step keeps its output: tailored documents and `answers.yaml` per application folder, the answer bank in the profile, posting refs and checkpoints in the database. After a confirmed send, what the candidate typed by hand is kept in that application's `answers.yaml` and, when short and not job-specific, as a stance in the answer bank (tied to the job's regions for place questions); demographic and health questions are never stored.
+
+**Forms before the browser.** `prepare` reads Greenhouse, Ashby and Lever forms through their APIs (`tools/form_schema.py`) and reports required questions with no answer yet (added to `answer_bank.py gaps`) and questions no truthful answer meets. In the browser the same schema corrects the page reading (required flags, labels, option groups, matched by field `name` or `id`).
+
+**Optional form agent.** `tools/form_agent.py` proposes values for fields the rules left, with a local (Ollama), remote or custom OpenAI-compatible model, only when `AI_JOB_SEARCH_FORM_AGENT` is `unrecognised` or `always` or the run passes `browser_apply.py --agent`. It fills only text, dropdown and radio fields with the dropdown's own options, never files, consent boxes or Submit, and a form it touched is never auto-submitted.
 
 **Changing the target role.** Follow `.claude/skills/role-setup/SKILL.md` (presets in `config/presets/`, your own with `presets.py new`).
 
@@ -115,6 +131,9 @@ Before the human checkpoint, `browser_apply.py` runs a pre-flight on that exact 
 - `browser_apply.py` only works on https pages of approved ATS hosts (Greenhouse, Lever, Ashby, Workday, SmartRecruiters, Workable) and blocks a redirect off that list before filling anything. Add a company host only with `--allow-host` and only when the user asks for that host.
 - Do not invent skills, employers or metrics. Tailoring draws only from the master profile; `Skills requested by ranker but not in profile were left out` is expected behaviour, not a bug.
 - A veto from a deterministic rule (citizenship, unpaid, employment type) cannot be overridden by the LLM. Do not argue a vetoed posting back into the shortlist; propose a change to `preferences:` instead.
+- Never apply twice to one position: do not bypass `find_prior_application` or re-open an IGNORED "already applied" job.
+- A failed step is recorded, not hidden: do not swallow an exception without `tools.failures.record` (or a step that does it).
+- The form agent never submits; do not let a form it filled pass the auto-submit gates.
 - Respect the 30-day company cooldown. `APPLIED` and `READY_TO_APPLY` jobs are never re-scored or re-tailored.
 - Do not write to `job_search.db` with raw SQL. Use the tools; they take a rotating backup in `backups/` before ingestion and re-evaluation.
 - Do not run two pipeline runs at once. A `.pipeline.lock` file next to the database guards this; a lock older than six hours or left by a dead process is taken over.
@@ -140,17 +159,18 @@ Local scores are on a different scale than the keyword heuristic and than OpenAI
 
 ## Configuration map
 
-| File                                  | Controls                                                      |
-|---------------------------------------|---------------------------------------------------------------|
-| `profile/master_profile.yaml`         | Identity, experience, skills and the `preferences:` block     |
-| `profile/master_profile.example.yaml` | Committed template of the above                               |
-| `config/PREFERENCES.md`               | Reference for every screening key                             |
-| `config/presets/*.yaml`               | Role presets; `python3 tools/presets.py apply <role>`         |
-| `config/local/*.yaml`                 | Git-ignored overrides of `portals.yaml` and `companies.yaml`  |
-| `config/companies.yaml`               | Target companies for ATS ingestion (Greenhouse, Lever, Ashby) |
-| `config/portals.yaml`                 | JobSpy sites, search terms, regions and crawled portals       |
-| `config/prompts.yaml`                 | Ranker and tailor prompts; carry no personal data             |
-| `config/llm_pricing.yaml`             | USD per million tokens, used for estimates and `--max-cost`   |
+| File                                     | Controls                                                                                                                                |
+|------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------|
+| `profile/master_profile.yaml`            | Identity, experience, skills and the `preferences:` block                                                                               |
+| `profile/master_profile.example.yaml`    | Committed template of the above                                                                                                         |
+| `config/PREFERENCES.md`                  | Reference for every screening key                                                                                                       |
+| `config/presets/*.yaml`                  | Role presets; `python3 tools/presets.py apply <role>`                                                                                   |
+| `config/local/*.yaml`                    | Git-ignored overrides of `portals.yaml` and `companies.yaml`                                                                            |
+| `config/companies.yaml`                  | Target companies for ATS ingestion (Greenhouse, Lever, Ashby, Workable, Recruitee, Personio, SmartRecruiters, Workday, Teamtailor, ...) |
+| `config/portals.yaml`                    | JobSpy sites, search terms, regions, crawled portals and `job_boards:` (boards, RSS feeds, quantum sources, keyed aggregators)          |
+| `reports/failures.json`, `reports/logs/` | Failure register and per-run JSON logs (git-ignored)                                                                                    |
+| `config/prompts.yaml`                    | Ranker and tailor prompts; carry no personal data                                                                                       |
+| `config/llm_pricing.yaml`                | USD per million tokens, used for estimates and `--max-cost`                                                                             |
 
 ## Code conventions
 - Config: `tools.config_loader.load_config("x.yaml")` or `load_layered(path)`; never `yaml.safe_load` a config file, or `config/local/` overrides are ignored.
@@ -169,12 +189,14 @@ Add or update a test for every behaviour you change. Tests that need pandas, Job
 
 ## Troubleshooting
 
-| Symptom                             | Cause and fix                                                                                    |
-|-------------------------------------|--------------------------------------------------------------------------------------------------|
-| `typst is not installed`            | `brew install typst`                                                                             |
-| Everything ranks with the heuristic | No `OPENAI_API_KEY`; the run reports `heuristic` as the source                                   |
-| Job stuck in `TAILORED`             | A verifier failed; read the tailor log for the page count or ATS finding                         |
-| `browser_apply` returns `blocked`   | Not READY_TO_APPLY, company in cooldown, missing PDFs, or host not approved                      |
-| A company shows as a failed source  | Wrong slug or a flaky network; the report distinguishes them. Fix `slug` or set `enabled: false` |
-| Posting never ranked                | No usable description (under the minimum length); this is intentional                            |
+| Symptom                             | Cause and fix                                                                                                                     |
+|-------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------|
+| `typst is not installed`            | `brew install typst`                                                                                                              |
+| Everything ranks with the heuristic | No `OPENAI_API_KEY`; the run reports `heuristic` as the source                                                                    |
+| Job stuck in `TAILORED`             | A verifier failed; read the tailor log for the page count or ATS finding                                                          |
+| `browser_apply` returns `blocked`   | Not READY_TO_APPLY, company in cooldown, missing PDFs, or host not approved                                                       |
+| A company shows as a failed source  | Wrong slug or a flaky network; the report distinguishes them. Fix `slug` or set `enabled: false`                                  |
+| A run seemed to hang                | Every HTTP call has a wall-clock limit (`AI_JOB_SEARCH_HTTP_DEADLINE`); `resolve_links` stops after 10 min and continues next run |
+| Something failed during a run       | `python -m tools failures`, then `show <id>` and the run log in `reports/logs/`; `retry <id>` or `python -m tools resume`         |
+| Posting never ranked                | No usable description (under the minimum length); this is intentional                                                             |
 

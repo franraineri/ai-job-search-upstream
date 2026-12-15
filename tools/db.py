@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import unicodedata
 import sys
@@ -155,17 +156,72 @@ def position_key(company: str, title: str) -> str:
     return f"{normalize_company_name(company)}|{normalize_title(title)}"
 
 
+# The posting's own id on the site that hosts it: the same position reached through two boards, a board and the employer's
+# ATS, or a URL with different tracking parameters has one ref. First match wins.
+_REF_PATTERNS = [
+    ("greenhouse", re.compile(r"[?&](?:gh_jid|token)=(\d+)|greenhouse\.io/[\w-]+/jobs/(\d+)", re.I)),
+    ("lever", re.compile(r"lever\.co/[\w.-]+/([0-9a-f]{8}-[0-9a-f-]{27})", re.I)),
+    ("ashby", re.compile(r"ashbyhq\.com/[\w.%-]+/([0-9a-f]{8}-[0-9a-f-]{27})", re.I)),
+    ("workday", re.compile(r"myworkdayjobs\.com/.*_((?:JR|R|REQ)?-?\d{3,}[\w-]*)(?:[/?]|$)", re.I)),
+    ("smartrecruiters", re.compile(r"smartrecruiters\.com/[\w-]+/(\d{6,})", re.I)),
+    ("workable", re.compile(r"workable\.com/[\w-]+/j/([0-9A-F]{6,})", re.I)),
+    ("teamtailor", re.compile(r"teamtailor\.com/jobs/(\d+)", re.I)),
+    ("linkedin", re.compile(r"linkedin\.com/(?:jobs/view/(?:[\w-]*-)?(\d+)|.*[?&]currentJobId=(\d+))", re.I)),
+    ("indeed", re.compile(r"indeed\.[\w.]+/.*[?&]jk=([0-9a-f]+)", re.I)),
+]
+_TRACKING = re.compile(r"^(?:utm_\w+|ref|source|gh_src|lever-source|trk|refId|trackingId|src|TrackID)$", re.I)
+
+
+def posting_ref(url: str) -> Optional[str]:
+    """'greenhouse:5029541101', 'lever:<uuid>', ... for a posting URL; otherwise the URL without scheme, www and tracking query."""
+    if not url:
+        return None
+    for name, pattern in _REF_PATTERNS:
+        found = pattern.search(url)
+        if found:
+            return f"{name}:{next(g for g in found.groups() if g).lower()}"
+    from urllib.parse import parse_qsl, urlencode, urlparse
+    parsed = urlparse(url.strip())
+    if not parsed.netloc:
+        return None
+    query = urlencode(sorted((k, v) for k, v in parse_qsl(parsed.query) if not _TRACKING.match(k)))
+    host = parsed.netloc.lower().removeprefix("www.")
+    return f"url:{host}{parsed.path.rstrip('/')}" + (f"?{query}" if query else "")
+
+
+def remember_job_ref(conn: sqlite3.Connection, job_id: int, url: str) -> None:
+    """Keep every URL a job was known by (board posting, resolved ATS page), so its position is recognised from any of them."""
+    ref = posting_ref(url)
+    if ref and job_id:
+        conn.execute("INSERT OR IGNORE INTO job_refs (job_id, ref, url) VALUES (?, ?, ?)", (job_id, ref, url))
+
+
 def find_prior_application(conn: sqlite3.Connection, job_id: int) -> Optional[sqlite3.Row]:
-    """A sent application for this position (same job, same posting URL, or same company with a matching title), or None."""
+    """A sent application for this position, or None: same job; any URL or ATS posting id the job was ever known by; or the
+    same company with a matching title."""
     from tools.dedupe import titles_match
     job = conn.execute("SELECT id, title, url, company_id FROM jobs WHERE id = ?", (job_id,)).fetchone()
     if job is None:
         return None
+    refs = {r[0] for r in conn.execute("SELECT ref FROM job_refs WHERE job_id = ?", (job_id,))} | {posting_ref(job["url"]) or ""}
+    refs.discard("")
+    if refs:
+        marks = ",".join("?" * len(refs))
+        hit = conn.execute(
+            f"""
+            SELECT a.id, a.job_id, a.applied_at, a.submission_mode, a.posting_url, j.title, j.url, j.company_id, c.name AS company
+            FROM applications a JOIN jobs j ON j.id = a.job_id JOIN companies c ON c.id = j.company_id
+            WHERE a.stage NOT IN ('READY_TO_APPLY', 'TAILORED') AND NOT (a.stage = 'WITHDRAWN' AND a.applied_at IS NULL) AND (
+                a.job_id IN (SELECT job_id FROM job_refs WHERE ref IN ({marks})) OR a.posting_ref IN ({marks}))
+            ORDER BY a.applied_at ASC LIMIT 1
+            """, (*refs, *refs)).fetchone()
+        if hit is not None:
+            return hit
     rows = conn.execute(
         """
         SELECT a.id, a.job_id, a.applied_at, a.submission_mode, a.posting_url, j.title, j.url, j.company_id, c.name AS company
         FROM applications a JOIN jobs j ON j.id = a.job_id JOIN companies c ON c.id = j.company_id
-        WHERE a.stage NOT IN ('READY_TO_APPLY', 'TAILORED')
+        WHERE a.stage NOT IN ('READY_TO_APPLY', 'TAILORED') AND NOT (a.stage = 'WITHDRAWN' AND a.applied_at IS NULL)
         ORDER BY a.applied_at ASC
         """
     ).fetchall()
@@ -203,8 +259,8 @@ def _register_position(conn: sqlite3.Connection, application_id: int, applied_at
     ).fetchone()
     if job is None:
         return
-    conn.execute("UPDATE applications SET position_key = ?, posting_url = ? WHERE id = ?",
-                 (position_key(job["company"], job["title"]), job["url"], application_id))
+    conn.execute("UPDATE applications SET position_key = ?, posting_url = ?, posting_ref = ? WHERE id = ?",
+                 (position_key(job["company"], job["title"]), job["url"], posting_ref(job["url"]), application_id))
     record_application_event(conn, application_id, stage, occurred_at=applied_at, source=source, notes=notes)
 
 
@@ -307,6 +363,32 @@ def _migration_4_llm_call_steps(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE llm_calls ADD COLUMN duration_ms INTEGER;")
 
 
+def _migration_6_posting_refs(conn: sqlite3.Connection) -> None:
+    """Every URL / ATS posting id a job was known by, the ref of each sent application, and each run's options (for resume)."""
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS job_refs (
+            job_id INTEGER NOT NULL REFERENCES jobs(id),
+            ref TEXT NOT NULL,
+            url TEXT,
+            seen_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(job_id, ref)
+        );
+        CREATE INDEX IF NOT EXISTS idx_job_refs_ref ON job_refs(ref);
+        """
+    )
+    if "posting_ref" not in _columns(conn, "applications"):
+        conn.execute("ALTER TABLE applications ADD COLUMN posting_ref TEXT;")
+    if "options" not in _columns(conn, "pipeline_runs"):
+        conn.execute("ALTER TABLE pipeline_runs ADD COLUMN options TEXT;")
+    for row in conn.execute("SELECT id, url FROM jobs WHERE url IS NOT NULL AND url != ''").fetchall():
+        remember_job_ref(conn, row["id"], row["url"])
+    for row in conn.execute("SELECT id, job_id, posting_url FROM applications WHERE posting_url IS NOT NULL").fetchall():
+        remember_job_ref(conn, row["job_id"], row["posting_url"])
+        conn.execute("UPDATE applications SET posting_ref = ? WHERE id = ?", (posting_ref(row["posting_url"]), row["id"]))
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_applications_posting_ref ON applications(posting_ref);")
+
+
 def _migration_5_application_registry(conn: sqlite3.Connection) -> None:
     """Position identity on each sent application, and a timeline of its stages (for progress tracking)."""
     columns = _columns(conn, "applications")
@@ -347,7 +429,7 @@ def _migration_5_application_registry(conn: sqlite3.Connection) -> None:
 
 
 MIGRATIONS = [(1, _migration_1_evaluation_columns), (2, _migration_2_job_tracking), (3, _migration_3_llm_and_runs),
-              (4, _migration_4_llm_call_steps), (5, _migration_5_application_registry)]
+              (4, _migration_4_llm_call_steps), (5, _migration_5_application_registry), (6, _migration_6_posting_refs)]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 
@@ -417,6 +499,46 @@ def backup_db(
     for old in sorted(folder.glob(f"{path.stem}-*.db"))[:-keep]:
         old.unlink()
     return dest
+
+
+ACTIVE_STATUSES = ("NEW", "SHORTLISTED", "TAILORED", "READY_TO_APPLY")
+
+
+def mark_already_applied(conn: sqlite3.Connection, job_ids: Optional[List[int]] = None) -> List[Tuple[int, int]]:
+    """Set aside every active job whose position already has a sent application (under another job id: a repost, another
+    board, the employer's own ATS). Returns (job_id, prior job_id) pairs. Runs before ranking, so nothing is spent on them."""
+    sql = f"SELECT id FROM jobs WHERE status IN ({','.join('?' * len(ACTIVE_STATUSES))})"
+    args: List[Any] = list(ACTIVE_STATUSES)
+    if job_ids:
+        sql += f" AND id IN ({','.join('?' * len(job_ids))})"
+        args += list(job_ids)
+    marked: List[Tuple[int, int]] = []
+    for row in conn.execute(sql, args).fetchall():
+        prior = find_prior_application(conn, row["id"])
+        if prior is not None and prior["job_id"] != row["id"]:
+            reason = f"already applied to this position as job #{prior['job_id']} ({prior['title']}) on {str(prior['applied_at'])[:10]}"
+            conn.execute("UPDATE jobs SET status = 'IGNORED', rejection_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                         (reason, row["id"]))
+            marked.append((row["id"], prior["job_id"]))
+    return marked
+
+
+def record_external_application(conn: sqlite3.Connection, company: str, title: str, url: str = "", applied_at: Optional[str] = None,
+                                notes: str = "") -> Tuple[int, int]:
+    """An application you sent outside this tool (a referral, an email, another site): stored as APPLIED so the same position
+    is never applied to again from any source. Returns (job_id, application_id)."""
+    job_id, _ = upsert_job(conn, title=title, company=company, url=url or f"external:{normalize_company_name(company)}/{title}",
+                           portal="external")
+    existing = conn.execute("SELECT id FROM applications WHERE job_id = ? AND stage NOT IN ('READY_TO_APPLY', 'TAILORED')", (job_id,)).fetchone()
+    if existing:
+        return job_id, int(existing["id"])
+    cursor = conn.execute(
+        "INSERT INTO applications (job_id, cv_path, applied_at, submission_mode, stage, notes) VALUES (?, '', ?, 'external', 'SUBMITTED', ?)",
+        (job_id, applied_at or datetime.now(timezone.utc).isoformat(), notes or "recorded by hand"))
+    application_id = int(cursor.lastrowid)
+    conn.execute("UPDATE jobs SET status = 'APPLIED', updated_at = CURRENT_TIMESTAMP WHERE id = ?", (job_id,))
+    _register_position(conn, application_id, applied_at or datetime.now(timezone.utc).isoformat(), "external", notes or None)
+    return job_id, application_id
 
 
 def mark_stale_jobs(
@@ -563,11 +685,13 @@ def upsert_job(
                 job_id,
             ),
         )
+        remember_job_ref(conn, job_id, url)
         return job_id, False
     else:
         near_duplicate = _near_duplicate_id(conn, company_id, title)
         if near_duplicate is not None:
             conn.execute("UPDATE jobs SET last_seen = CURRENT_TIMESTAMP WHERE id = ?", (near_duplicate,))
+            remember_job_ref(conn, near_duplicate, url)
             return near_duplicate, False
         cursor = conn.execute(
             """
@@ -595,11 +719,17 @@ def upsert_job(
                 guard_verdict,
             ),
         )
+        remember_job_ref(conn, cursor.lastrowid, url)
         return cursor.lastrowid, True
 
 
 def update_job_source(conn: sqlite3.Connection, job_id: int, url: str, portal: str) -> None:
-    """Point a job at another posting URL and portal (for example a board posting resolved to the company's own ATS)."""
+    """Point a job at another posting URL and portal (for example a board posting resolved to the company's own ATS).
+    The old URL stays known as a ref of the job, so an application sent through either is recognised."""
+    old = conn.execute("SELECT url FROM jobs WHERE id = ?", (job_id,)).fetchone()
+    if old is not None and old["url"]:
+        remember_job_ref(conn, job_id, old["url"])
+    remember_job_ref(conn, job_id, url)
     conn.execute("UPDATE jobs SET url = ?, portal = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (url, portal, job_id))
 
 

@@ -115,6 +115,7 @@ def run_ats_ingestion(config_file: Optional[Path] = None, db_path: Optional[Path
             conn.commit()
     if failed:
         logger.warning(f"{len(failed)} source(s) failed: " + " | ".join(failed))
+    stats["failed_companies"] = failed
     logger.info("ATS Ingestion Run Complete", **stats)
     return stats
 

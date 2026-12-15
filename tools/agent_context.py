@@ -114,8 +114,20 @@ def build_context(db_path: Optional[Path] = None) -> Dict[str, Any]:
             f"{gaps} unanswered form question(s) — run `python tools/answer_bank.py gaps`"
         )
 
+    failures: Dict[str, Any] = {}
+    try:
+        from tools.failures import open_failures
+        rows = open_failures()
+        failures = {"open": len(rows), "agent": sum(r["owner"] == "agent" for r in rows), "user": sum(r["owner"] == "user" for r in rows)}
+        if failures["agent"]:
+            actionable.append(f"{failures['agent']} recorded failure(s) for an agent: `python -m tools failures --owner agent --json`")
+        if failures["user"]:
+            actionable.append(f"{failures['user']} recorded failure(s) need you: `python -m tools failures --owner user`")
+    except Exception:
+        pass
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
+        "failures": failures,
         "db_path": str(resolved),
         "db_exists": db_exists,
         "profile_loaded": _profile_loaded(db_path),

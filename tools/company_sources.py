@@ -130,6 +130,48 @@ def qubitsok_employer_boards(listing_html: Optional[str] = None, page_fetch: Opt
     return boards
 
 
+RECRUITER_NAME = re.compile(r"recruit|talent|staffing|search partners|headhunt|lemon\.io|toptal|turing", re.I)
+
+
+def db_employer_boards(db_path: Optional[Path] = None, follow_redirects: bool = False, limit: Optional[int] = None,
+                       follow: Optional[Callable[[str], Optional[str]]] = None, delay: float = 0.7) -> dict:
+    """company -> (provider, slug) for employers whose ATS board shows up in postings already stored: the job URL itself, a
+    link in the description, or (follow_redirects) the one-hop apply redirect of Arbeitnow / Working Nomads.
+    Like qubitsok_employer_boards, this is the employer's published link, not a guess. Only ingestable providers are kept."""
+    import time
+    from tools import ats_providers
+    from tools.db import get_db
+    from tools.resolve_ats import REDIRECT_APPLY, extract_ats_link, redirect_ats_link
+    def ingestable(found: Optional[tuple]) -> Optional[tuple]:
+        provider = ats_providers.get(found[0]) if found else None
+        return found if provider is not None and provider.fetch is not None and not provider.ingest_only else None
+    boards: dict = {}
+    followed = 0
+    with get_db(db_path) as conn:
+        rows = conn.execute(
+            "SELECT c.name AS company, j.url, COALESCE(NULLIF(j.cleaned_description, ''), j.raw_description, '') AS text "
+            "FROM jobs j JOIN companies c ON c.id = j.company_id ORDER BY j.id DESC").fetchall()
+    for row in rows:
+        name = (row["company"] or "").strip()
+        if not name or name in boards or RECRUITER_NAME.search(name):
+            continue
+        found = ingestable(ats_providers.detect(row["url"] or ""))
+        if found is None:
+            link = extract_ats_link(row["text"] or "")
+            found = ingestable(ats_providers.detect(link[0])) if link else None
+        host = (row["url"] or "").split("/")[2].lower() if (row["url"] or "").count("/") >= 2 else ""
+        if found is None and follow_redirects and any(host == h or host.endswith("." + h) for h in REDIRECT_APPLY) \
+                and (limit is None or followed < limit):
+            followed += 1
+            hit = redirect_ats_link(row["url"], follow)
+            found = ingestable(ats_providers.detect(hit[0])) if hit else None
+            if follow is None:
+                time.sleep(delay)
+        if found is not None:
+            boards[name] = found
+    return boards
+
+
 def yc_startup_websites(fetch: Optional[Callable[[], list]] = None, regions: set = YC_REGIONS) -> dict:
     """{name: website} for the same startups as `yc_startups`, in the same order (the prober checks the domain)."""
     data = list((fetch or _yc_download)())

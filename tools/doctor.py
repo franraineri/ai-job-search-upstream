@@ -99,6 +99,35 @@ def check_profile() -> Dict[str, str]:
     return _result("profile", OK, str(DEFAULT_PROFILE_FILE.relative_to(ROOT_DIR)))
 
 
+OPTIONAL_SOURCE_KEYS = {"adzuna": ("ADZUNA_APP_ID", "ADZUNA_APP_KEY"), "jooble": ("JOOBLE_API_KEY",)}
+
+
+def _key_set(key: str) -> bool:
+    return bool(os.environ.get(key)) or _env_file_has(key)
+
+
+def check_job_sources() -> Dict[str, str]:
+    """Informational: the configured job boards and which optional (keyed) aggregators are on. Never a warning."""
+    from tools.ingest_boards import load_board_config
+    sources = list(load_board_config().get("sources") or [])
+    keyed = {name: all(_key_set(k) for k in keys) for name, keys in OPTIONAL_SOURCE_KEYS.items() if name in sources}
+    keyless = [s for s in sources if s not in OPTIONAL_SOURCE_KEYS]
+    extra = "; ".join(f"{name} {'on' if on else 'off (no key in .env)'}" for name, on in keyed.items())
+    return _result("boards", OK, f"{len(keyless)} keyless board source(s)" + (f"; {extra}" if extra else ""))
+
+
+def check_form_agent() -> Dict[str, str]:
+    """Informational: whether the optional AI form agent is on and which backend it would use."""
+    from tools import form_agent
+    mode = form_agent.mode()
+    if mode == "off":
+        return _result("form agent", OK, "off (AI_JOB_SEARCH_FORM_AGENT=unrecognised|always to enable; browser_apply.py --agent for one run)")
+    try:
+        return _result("form agent", OK, f"{mode}, {form_agent.backend().describe()}")
+    except ValueError as exc:
+        return _result("form agent", WARN, f"{mode}, but {exc}", "Set the backend variables listed in tools/form_agent.py")
+
+
 def check_database() -> Dict[str, str]:
     from tools.db import resolve_db_path
     path = resolve_db_path(None)
@@ -109,7 +138,7 @@ def check_database() -> Dict[str, str]:
 
 CHECKS: List[Callable[[], Dict[str, str]]] = [
     check_python, check_packages, check_profile, check_env_file, check_llm_key,
-    check_database, check_typst, check_pdftotext, check_chrome, check_playwright,
+    check_database, check_job_sources, check_form_agent, check_typst, check_pdftotext, check_chrome, check_playwright,
 ]
 
 MARK = {OK: "OK  ", WARN: "WARN", FAIL: "FAIL"}

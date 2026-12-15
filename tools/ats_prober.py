@@ -2,7 +2,7 @@
 """Find which public ATS board a company uses, so it can be added to config/companies.yaml.
 
 For each company name it builds likely board slugs and asks the public API of every supported ATS (Greenhouse, Lever,
-Ashby, Workable, Recruitee, Personio) whether a board exists and how many postings it lists.
+Ashby, Workable, Recruitee, Personio, SmartRecruiters) whether a board exists and how many postings it lists.
 
 A slug that exists is not always the same company ("kraken" is a crypto exchange). A hit counts as `verified` only when
 the ATS reports a board name that matches the company name; the rest are `unverified` and are listed for you to check,
@@ -13,6 +13,7 @@ never added automatically.
     python3 tools/ats_prober.py --file config/company_seeds.txt --add   # append the verified, new ones to companies.yaml
     python3 tools/ats_prober.py "Acme" --add --accept-unverified     # also add what could not be name-checked
     python3 tools/ats_prober.py --yc --providers greenhouse,lever,ashby --add   # hiring YC startups (remote / LATAM software)
+    python3 tools/ats_prober.py --from-db --follow-redirects --add   # employers whose ATS links appear in stored postings
 """
 from __future__ import annotations
 
@@ -234,8 +235,18 @@ def _personio(slug: str) -> Optional[Tuple[int, str]]:
     return len(list(root)), ""
 
 
+def _smartrecruiters(slug: str) -> Optional[Tuple[int, str]]:
+    """An unknown company answers 200 with totalFound 0, so only a board with postings counts."""
+    data = _json(f"https://api.smartrecruiters.com/v1/companies/{slug}/postings?limit=1")
+    if not isinstance(data, dict) or not data.get("totalFound"):
+        return None
+    first = (data.get("content") or [{}])[0]
+    return int(data["totalFound"]), ((first.get("company") or {}).get("name") or "")
+
+
 PROBES: Dict[str, Callable[[str], Optional[Tuple[int, str]]]] = {
     "greenhouse": _greenhouse, "lever": _lever, "ashby": _ashby, "workable": _workable, "recruitee": _recruitee, "personio": _personio,
+    "smartrecruiters": _smartrecruiters,
 }
 
 
@@ -360,6 +371,11 @@ def main(argv: Optional[List[str]] = None, probes: Optional[Dict[str, Callable]]
                         help="read each qubitsok employer's own apply link (one job page per company) and add the ATS board it points at; "
                              "employers whose link is not on a supported ATS are then probed by name")
     parser.add_argument("--qubitsok-limit", type=int, default=None, help="with --qubitsok-links: read at most this many employers")
+    parser.add_argument("--from-db", action="store_true",
+                        help="add the ATS boards of employers whose postings are already stored (job URL or a link in the description)")
+    parser.add_argument("--follow-redirects", action="store_true",
+                        help="with --from-db: also follow the one-hop apply redirect of Arbeitnow / Working Nomads postings (one request each)")
+    parser.add_argument("--from-db-limit", type=int, default=200, help="with --follow-redirects: follow at most this many postings")
     parser.add_argument("--yc", action="store_true", help="also probe hiring Y Combinator startups that are remote or in Latin America")
     parser.add_argument("--yc-limit", type=int, default=None, help="with --yc: probe at most this many of them")
     parser.add_argument("--wikipedia", action="store_true", help="also probe the companies on Wikipedia's quantum computing list")
@@ -387,6 +403,11 @@ def main(argv: Optional[List[str]] = None, probes: Optional[Dict[str, Callable]]
         linked = {n: b for n, b in boards.items() if b}
         names += [n for n, b in boards.items() if not b]
         print(f"qubitsok: {len(boards)} employers read, {len(linked)} with an apply link on a supported ATS")
+    if args.from_db:
+        from tools.company_sources import db_employer_boards
+        stored = db_employer_boards(follow_redirects=args.follow_redirects, limit=args.from_db_limit)
+        linked.update({n: b for n, b in stored.items() if n not in linked})
+        print(f"database: {len(stored)} employer(s) with a link to a supported ATS board")
     if not names and not linked:
         parser.error("give company names or --file")
     if args.providers:

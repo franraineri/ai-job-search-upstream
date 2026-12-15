@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import re
 import sys
 import time
@@ -30,7 +31,7 @@ from tools.db import backup_db, check_company_cooldown, flagged_verdict, get_db,
 from tools.config_loader import load_layered
 from tools.logger import METRICS, get_logger
 from tools.posting_guard import guard
-from tools.preferences import HYBRID_SIGNAL as HYBRID_WORDING, load_preferences, location_flex_applies
+from tools.preferences import HYBRID_SIGNAL as HYBRID_WORDING, load_preferences, location_flex_applies, posted_monthly_pay, salary_line
 
 logger = get_logger("ingest_jobspy")
 
@@ -84,9 +85,14 @@ class _SiteErrorCounter(logging.Handler):
     def __init__(self) -> None:
         super().__init__(level=logging.ERROR)
         self.count = 0
+        self.by_site: Dict[str, int] = {}
+        self.last: Dict[str, str] = {}
 
     def emit(self, record: logging.LogRecord) -> None:
         self.count += 1
+        site = record.name.split(".", 1)[1] if "." in record.name else "jobspy"  # JobSpy logs as jobspy.<site>
+        self.by_site[site] = self.by_site.get(site, 0) + 1
+        self.last[site] = record.getMessage()[:200]
 
 
 def search_with_retry(scraper: Any, kwargs: Dict[str, Any], sleep: Any, delay: float, attempts: int = 2):
@@ -104,6 +110,9 @@ def search_with_retry(scraper: Any, kwargs: Dict[str, Any], sleep: Any, delay: f
                 logger.error(f"JobSpy raised for {kwargs.get('site_name')}: {exc}")
                 frame = None
                 counter.count += 1
+                for site in kwargs.get("site_name") or ["jobspy"]:
+                    counter.by_site[site] = counter.by_site.get(site, 0) + 1
+                    counter.last[site] = f"{type(exc).__name__}: {str(exc)[:180]}"
             failed = counter.count > before
             if not failed or (frame is not None and not frame.empty):
                 break
@@ -112,6 +121,7 @@ def search_with_retry(scraper: Any, kwargs: Dict[str, Any], sleep: Any, delay: f
         sleep(delay)
     finally:
         jobspy_logger.removeHandler(counter)
+    search_with_retry.last_counter = counter  # per-site detail for the caller, without changing the (frame, errors) shape
     return frame, counter.count
 
 
@@ -147,6 +157,12 @@ def build_queries(
     return [{"term": t, "region": r} for r in regions for t in terms]
 
 
+def google_search_term(term: str, location: str, remote: bool) -> str:
+    """Google Jobs reads one free-text query instead of search_term + location ("python developer jobs remote in Spain")."""
+    place = "" if (location or "").strip().lower() in {"", "remote", "anywhere", "worldwide"} else f" in {location.strip()}"
+    return f"{term} jobs{' remote' if remote else ''}{place}"
+
+
 def run_jobspy_ingestion(
     site_names: Optional[List[str]] = None,
     search_term: Optional[str] = None,
@@ -173,11 +189,14 @@ def run_jobspy_ingestion(
     limit = results_wanted or config.get("results_wanted", 20)
     hours = hours_old or config.get("hours_old", 72)
     remote_only = is_remote if is_remote is not None else config.get("remote_only", prefs.remote_only)
-    flex_hybrid = bool(prefs.location_flex.enabled and prefs.location_flex.accept_hybrid_abroad)  # sources are asked for hybrid jobs too
+    flex_onsite = bool(prefs.location_flex.enabled and prefs.location_flex.accept_onsite_in)
+    # Sources are asked for hybrid (and, with accept_onsite_in, on-site) jobs too; the rule in preferences decides.
+    flex_hybrid = bool(prefs.location_flex.enabled and prefs.location_flex.accept_hybrid_abroad) or flex_onsite
     delay = float(config.get("delay_seconds", 4))
     fetch_linkedin = bool(config.get("linkedin_fetch_description", True))
     keywords = [str(k) for k in config.get("require_keywords", [])]
 
+    proxies = config.get("proxies") or [p for p in os.environ.get("JOBSPY_PROXIES", "").split(",") if p.strip()] or None
     queries = build_queries(config, search_term, region_names, location)
     if max_queries:
         queries = queries[: int(max_queries)]
@@ -187,7 +206,7 @@ def run_jobspy_ingestion(
     init_db(db_path)
     backup_db(db_path, min_interval_minutes=60)
     stats = {"total": 0, "new": 0, "refreshed": 0, "cooldown_skipped": 0, "not_remote_skipped": 0,
-             "queries": len(queries), "site_errors": 0, "irrelevant_skipped": 0}
+             "queries": len(queries), "site_errors": 0, "irrelevant_skipped": 0, "site_errors_by_site": {}, "site_last_error": {}}
 
     with get_db(db_path) as conn:
         for number, query in enumerate(queries, 1):
@@ -203,9 +222,13 @@ def run_jobspy_ingestion(
                     f"[{number}/{len(queries)}] '{call_term}' in {region['name']} via {','.join(call_sites)}",
                     hours_old=hours, results_wanted=limit,
                 )
+                extra: Dict[str, Any] = {"proxies": proxies} if proxies else {}
+                if "google" in call_sites:
+                    extra["google_search_term"] = google_search_term(call_term, region["location"], remote_only and not flex_hybrid)
                 jobs_df, errors = search_with_retry(
                     scraper,
                     dict(
+                        **extra,
                         site_name=call_sites,
                         search_term=call_term,
                         location=region["location"],
@@ -220,6 +243,10 @@ def run_jobspy_ingestion(
                     sleep, delay,
                 )
                 stats["site_errors"] += errors
+                counter = getattr(search_with_retry, "last_counter", None)
+                for site, n in (counter.by_site.items() if counter else ()):
+                    stats["site_errors_by_site"][site] = stats["site_errors_by_site"].get(site, 0) + n
+                    stats["site_last_error"][site] = counter.last.get(site, "")
                 fetched = 0 if jobs_df is None else len(jobs_df)
                 new_before = stats["new"]
                 if jobs_df is None or jobs_df.empty:
@@ -246,7 +273,7 @@ def run_jobspy_ingestion(
                         stats["irrelevant_skipped"] += 1
                         continue
                     remote_ok = is_remote_posting(title, job_location, raw_desc, flagged)
-                    hybrid_ok = flex_hybrid and not remote_ok and bool(HYBRID_WORDING.search(f"{title}\n{raw_desc}")) \
+                    hybrid_ok = flex_hybrid and not remote_ok and (flex_onsite or bool(HYBRID_WORDING.search(f"{title}\n{raw_desc}"))) \
                         and location_flex_applies(prefs, f"{title}\n{raw_desc}")
                     if remote_only and not remote_ok and not hybrid_ok:
                         stats["not_remote_skipped"] += 1
@@ -271,6 +298,9 @@ def run_jobspy_ingestion(
                     salary_min = _to_float(row.get("min_amount"))
                     salary_max = _to_float(row.get("max_amount"))
                     currency = str(_clean(row.get("currency")) or "USD") if (salary_min or salary_max) else None
+                    pay = salary_line(salary_min, salary_max, currency, str(_clean(row.get("interval")) or ""))
+                    if pay and posted_monthly_pay(cleaned_desc) is None:
+                        cleaned_desc = f"{pay}\n\n{cleaned_desc}"  # the salary floor reads the text; JobSpy keeps pay in fields
 
                     _, is_new = upsert_job(
                         conn=conn, title=title, company=company, url=url, portal=site if ":" in site else f"jobspy:{site}",

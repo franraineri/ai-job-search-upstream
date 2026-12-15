@@ -3,8 +3,9 @@
 # ==============================================================================
 # Fields per company:
 #   name: Display name
-#   ats_provider: greenhouse | lever | ashby
-#   slug: Board slug on public ATS API
+#   ats_provider: greenhouse | lever | ashby | workable | recruitee | personio | smartrecruiters | workday | rippling | comeet | hibob | teamtailor
+#   slug: Board slug on public ATS API (workday: "tenant.wd5/SiteName", copied from the careers URL)
+#   search: Optional server-side search term for large boards (smartrecruiters, workday)
 #   domain: Official company domain
 #   focus: Primary technical focus (quantum_software, algorithms, sdk, cloud)
 #   notes: Optional context or guidance
@@ -285,3 +286,17 @@ companies:
   - {name: "Taktile", ats_provider: "ashby", slug: "taktile", domain: "", focus: "discovered", notes: "Found by ats_prober (39 open postings, 9 remote software)."}
   - {name: "Gigs", ats_provider: "ashby", slug: "gigs", domain: "", focus: "discovered", notes: "Found by ats_prober (41 open postings, 6 remote software)."}
   - {name: "Invopop", ats_provider: "ashby", slug: "invopop", domain: "", focus: "discovered", notes: "Found by ats_prober (2 open postings, 2 remote software)."}
+  - {name: "PQShield", ats_provider: "greenhouse", slug: "pqshield", domain: "", focus: "discovered", notes: "Found by ats_prober (5 open postings, 0 remote software)."}
+  - name: "NVIDIA"
+    ats_provider: "workday"
+    slug: "nvidia.wd5/NVIDIAExternalCareerSite"
+    search: "quantum"
+    domain: "nvidia.com"
+    focus: "quantum_software"
+    notes: "CUDA-Q and quantum-classical computing; Workday careers site narrowed to 'quantum'."
+  - name: "IQM Quantum Computers"
+    ats_provider: "teamtailor"
+    slug: "iqm"
+    domain: "meetiqm.com"
+    focus: "quantum"
+    notes: "Teamtailor career site (ingest only: apply on their site)."

@@ -13,17 +13,18 @@ from __future__ import annotations
 import html
 import re
 import sys
+import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Pattern, Tuple
-from urllib.parse import parse_qs, urlparse
+from typing import Any, Callable, Dict, List, Match, Optional, Pattern, Tuple
+from urllib.parse import parse_qs, quote, urlparse
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from tools.net import BROWSER_UA, SourceError, get_with_retry
+from tools.net import BROWSER_UA, SourceError, get_with_retry, post_with_retry
 
 REQ_TIMEOUT = 15
 HEADERS = {"User-Agent": BROWSER_UA, "Accept": "application/json"}
@@ -205,6 +206,128 @@ def fetch_rippling_jobs(slug: str) -> List[Posting]:
     return jobs
 
 
+SMARTRECRUITERS_PAGES = 5  # 100 postings per page; large employers list thousands
+SMARTRECRUITERS_DETAIL_LIMIT = 40
+
+
+def fetch_smartrecruiters_jobs(slug: str, search: str = "") -> List[Posting]:
+    """SmartRecruiters' public Posting API. An unknown company answers 200 with totalFound 0, so emptiness is not an error;
+    the list has no descriptions, so each posting costs one detail call (capped)."""
+    base = f"https://api.smartrecruiters.com/v1/companies/{slug}/postings"
+    items: List[Dict[str, Any]] = []
+    for page in range(SMARTRECRUITERS_PAGES):
+        query = f"?limit=100&offset={page * 100}" + (f"&q={quote(search)}" if search else "")
+        data = _get_json(base + query, f"smartrecruiters:{slug}")
+        batch = data.get("content") or []
+        items.extend(batch)
+        if len(items) >= int(data.get("totalFound") or 0) or not batch:
+            break
+    jobs = []
+    for n, item in enumerate(items):
+        loc = item.get("location") or {}
+        location = loc.get("fullLocation") or ", ".join(x for x in (loc.get("city"), loc.get("country")) if x)
+        url = f"https://jobs.smartrecruiters.com/{slug}/{item.get('id', '')}"
+        body = ""
+        if n < SMARTRECRUITERS_DETAIL_LIMIT and item.get("id"):
+            try:
+                detail = _get_json(f"{base}/{item['id']}", f"smartrecruiters:{slug}")
+                url = detail.get("postingUrl") or url
+                sections = (detail.get("jobAd") or {}).get("sections") or {}
+                body = "\n".join(s.get("text", "") for s in sections.values() if isinstance(s, dict) and s.get("text"))
+            except SourceError:
+                pass
+        title = item.get("name", "")
+        jobs.append({
+            "title": title, "url": url, "location": location,
+            "is_remote": bool(loc.get("remote")) or _has_remote_signal(location, title),
+            "raw_description": body, "description_format": "html", "portal": f"smartrecruiters:{slug}",
+        })
+    return jobs
+
+
+WORKDAY_PAGES = 10  # the CXS endpoint returns at most 20 postings per call
+WORKDAY_DETAIL_LIMIT = 25
+WORKDAY_DELAY_SECONDS = 1.5  # Workday answers 429 to a few quick calls, across tenants
+_WORKDAY_SLUG = re.compile(r"^([\w-]+)\.(wd\d+)/([\w-]+)$")
+
+
+def _workday_parts(slug: str) -> Tuple[str, str, str]:
+    """'nvidia.wd5/NVIDIAExternalCareerSite' -> ('nvidia', 'wd5', 'NVIDIAExternalCareerSite')."""
+    match = _WORKDAY_SLUG.match((slug or "").strip())
+    if not match:
+        raise ValueError(f"Workday slug must look like 'tenant.wd5/SiteName', got {slug!r}")
+    return match.group(1), match.group(2), match.group(3)
+
+
+def fetch_workday_jobs(slug: str, search: str = "", sleep: Callable[[float], None] = time.sleep) -> List[Posting]:
+    """The JSON endpoint behind a Workday careers site (POST search, GET detail). Undocumented, so it can change."""
+    tenant, wd, site = _workday_parts(slug)
+    host = f"https://{tenant}.{wd}.myworkdayjobs.com"
+    api = f"{host}/wday/cxs/{tenant}/{site}"
+    source = f"workday:{slug}"
+    listing: List[Dict[str, Any]] = []
+    for page in range(WORKDAY_PAGES):
+        resp = post_with_retry(f"{api}/jobs", json_body={"limit": 20, "offset": page * 20, "searchText": search, "appliedFacets": {}},
+                               headers=HEADERS, timeout=REQ_TIMEOUT)
+        if resp.status_code != 200:
+            if listing:
+                break
+            raise SourceError(source, resp.status_code)
+        data = resp.json()
+        batch = data.get("jobPostings") or []
+        listing.extend(batch)
+        if not batch or len(listing) >= int(data.get("total") or 0):
+            break
+        sleep(WORKDAY_DELAY_SECONDS)
+    jobs = []
+    for n, item in enumerate(listing):
+        path = item.get("externalPath") or ""
+        if not path:
+            continue
+        url, location, body = f"{host}/{site}{path}", item.get("locationsText", "") or "", ""
+        if n < WORKDAY_DETAIL_LIMIT:
+            sleep(WORKDAY_DELAY_SECONDS)
+            try:
+                info = _get_json(f"{api}{path}", source).get("jobPostingInfo") or {}
+                url = info.get("externalUrl") or url
+                location = info.get("location") or location
+                body = info.get("jobDescription") or ""
+            except (SourceError, ValueError):
+                pass
+        title = item.get("title", "")
+        jobs.append({
+            "title": title, "url": url, "location": location, "is_remote": _has_remote_signal(location, title, item.get("remoteType", "") or ""),
+            "raw_description": body, "description_format": "html", "portal": source,
+        })
+    return jobs
+
+
+def fetch_teamtailor_jobs(slug: str) -> List[Posting]:
+    """A Teamtailor career site's RSS (<slug>.teamtailor.com/jobs.rss): title, link, description, tt:city/tt:country, remoteStatus."""
+    resp = get_with_retry(f"https://{slug}.teamtailor.com/jobs.rss", headers={"User-Agent": BROWSER_UA}, timeout=REQ_TIMEOUT)
+    if resp.status_code != 200:
+        raise SourceError(f"teamtailor:{slug}", resp.status_code)
+    try:
+        root = ET.fromstring(resp.content)
+    except ET.ParseError as exc:
+        raise SourceError(f"teamtailor:{slug}", 0, "invalid XML") from exc
+    jobs = []
+    for item in root.iter("item"):
+        places = [", ".join(x for x in ((loc.findtext("{*}city") or "").strip(), (loc.findtext("{*}country") or "").strip()) if x)
+                  for loc in item.iter() if loc.tag.endswith("}location")]
+        remote = (item.findtext("remoteStatus") or "").strip().lower()
+        location = "; ".join(dict.fromkeys(p for p in places if p))
+        title = (item.findtext("title") or "").strip()
+        jobs.append({
+            "title": title, "url": (item.findtext("link") or "").strip(),
+            "location": (f"{remote.title()} - {location}" if remote and remote != "none" else location) or remote,
+            "is_remote": remote in {"fully", "remote", "fully_remote"} or _has_remote_signal(location, title),
+            "raw_description": html.unescape(item.findtext("description") or ""), "description_format": "html",
+            "portal": f"teamtailor:{slug}",
+        })
+    return jobs
+
+
 AQARIOS = "https://careers.aqarios.com"
 
 
@@ -260,7 +383,9 @@ def _greenhouse_form(job_url: str, portal: str = "") -> str:
     slug = portal.split(":", 1)[1].strip() if ":" in portal else ""
     job_id = (parse_qs(parsed.query).get("gh_jid") or [""])[0] or (re.search(r"/jobs/(\d+)", parsed.path) or [None, ""])[1]
     if slug and job_id.isdigit():
-        return f"https://boards.greenhouse.io/embed/job_app?for={slug}&token={job_id}"
+        # EU-hosted boards only render their form on the EU host; the US embed comes back blank.
+        host = "job-boards.eu.greenhouse.io" if (parsed.hostname or "").endswith("eu.greenhouse.io") else "boards.greenhouse.io"
+        return f"https://{host}/embed/job_app?for={slug}&token={job_id}"
     return job_url
 
 
@@ -277,6 +402,7 @@ class Provider:
     url_pattern: Optional[Pattern[str]] = None  # first group is the board slug
     form_from_portal: bool = False  # postings live on the company's own site, so the portal decides, not the host
     ingest_only: bool = False  # postings are listed and ranked, but the application form host is not approved: apply by hand
+    slug_of: Callable[[Match[str]], str] = lambda m: m.group(1)  # board slug from a url_pattern match
 
 
 def _by_slug(fetcher: Callable[[str], List[Posting]]) -> Callable[[Dict[str, Any]], List[Posting]]:
@@ -285,9 +411,15 @@ def _by_slug(fetcher: Callable[[str], List[Posting]]) -> Callable[[Dict[str, Any
     return lambda entry: globals()[name](entry["slug"])
 
 
+def _by_slug_and_search(fetcher: Callable[..., List[Posting]]) -> Callable[[Dict[str, Any]], List[Posting]]:
+    """For boards too large to list whole: an optional `search` in the companies.yaml entry narrows them server-side."""
+    name = fetcher.__name__
+    return lambda entry: globals()[name](entry["slug"], str(entry.get("search") or ""))
+
+
 PROVIDERS: Dict[str, Provider] = {p.name: p for p in (
     Provider("greenhouse", ("greenhouse.io",), _by_slug(fetch_greenhouse_jobs), _greenhouse_form,
-             re.compile(r"https://(?:job-)?boards(?:-api)?\.greenhouse\.io/(?:embed/job_app\?for=)?([\w-]+)"), form_from_portal=True),
+             re.compile(r"https://(?:job-)?boards(?:-api)?(?:\.eu)?\.greenhouse\.io/(?:embed/job_app\?for=)?([\w-]+)"), form_from_portal=True),
     Provider("lever", ("lever.co",), _by_slug(fetch_lever_jobs), _suffix("/apply"), re.compile(r"https://jobs\.lever\.co/([\w-]+)")),
     Provider("ashby", ("ashbyhq.com",), _by_slug(fetch_ashby_jobs), _suffix("/application"), re.compile(r"https://jobs\.ashbyhq\.com/([\w.-]+)")),
     Provider("personio", ("jobs.personio.com",), _by_slug(fetch_personio_jobs), _suffix("/apply"),  # form moved to /apply (Nov 2026)
@@ -296,6 +428,8 @@ PROVIDERS: Dict[str, Provider] = {p.name: p for p in (
     # security boundary), so these postings are ranked and prepared but applied to by hand.
     Provider("comeet", fetch=_by_slug(fetch_comeet_jobs), ingest_only=True),
     Provider("hibob", fetch=_by_slug(fetch_hibob_jobs), ingest_only=True),
+    Provider("teamtailor", fetch=_by_slug(fetch_teamtailor_jobs), url_pattern=re.compile(r"https://([\w-]+)\.teamtailor\.com/"),
+             ingest_only=True),
     # Approved by the user (Nov 2026) for Zapata Quantum; the form has a CAPTCHA, which the human solves.
     Provider("rippling", ("ats.rippling.com",), _by_slug(fetch_rippling_jobs), _rippling_form,
              re.compile(r"https://ats\.rippling\.com/([\w-]+)/jobs/")),
@@ -303,8 +437,12 @@ PROVIDERS: Dict[str, Provider] = {p.name: p for p in (
     Provider("aqarios", ("careers.aqarios.com",), lambda entry: fetch_aqarios_jobs(), _suffix("/apply"),
              re.compile(r"https://careers\.(aqarios)\.com/jobs/")),
     # Apply-only: postings arrive from job boards, there is no board API to ingest.
-    Provider("workday", ("myworkdayjobs.com", "workday.com")),
-    Provider("smartrecruiters", ("smartrecruiters.com",)),
+    # Large employers: give the companies.yaml entry a `search` term so only matching postings are listed.
+    Provider("workday", ("myworkdayjobs.com", "workday.com"), _by_slug_and_search(fetch_workday_jobs),
+             url_pattern=re.compile(r"https://([\w-]+)\.(wd\d+)\.myworkdayjobs\.com/(?:[a-z]{2}-[A-Z]{2}/)?(?!wday/)([\w-]+)"),
+             slug_of=lambda m: f"{m.group(1)}.{m.group(2)}/{m.group(3)}"),
+    Provider("smartrecruiters", ("smartrecruiters.com",), _by_slug_and_search(fetch_smartrecruiters_jobs),
+             url_pattern=re.compile(r"https://(?:jobs|careers)\.smartrecruiters\.com/([\w-]+)")),
     Provider("workable", ("workable.com",), _by_slug(fetch_workable_jobs), _suffix("/apply"),
              re.compile(r"https://apply\.workable\.com/(?!j/)([\w-]+)/")),
     Provider("recruitee", ("recruitee.com",), _by_slug(fetch_recruitee_jobs), _suffix("/c/new"),
@@ -356,5 +494,5 @@ def detect(url: str) -> Optional[Tuple[str, str]]:
     for p in PROVIDERS.values():
         match = p.url_pattern.search(url or "") if p.url_pattern else None
         if match:
-            return p.name, match.group(1)
+            return p.name, p.slug_of(match)
     return None

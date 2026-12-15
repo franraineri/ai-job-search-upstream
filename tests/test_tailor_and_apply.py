@@ -801,6 +801,40 @@ class RunApplyTests(unittest.TestCase):
         self.assertEqual(page.submitted, 1)
         self.assertEqual(self._status(), STATUS_APPLIED)
 
+    def test_an_agent_filled_form_is_never_auto_submitted(self):
+        page = self._submit_page(fields=[
+            {"index": 0, "tag": "input", "type": "text", "descriptor": "First name", "value": "", "required": True},
+            {"index": 1, "tag": "input", "type": "file", "descriptor": "Resume", "value": "", "required": True},
+            {"index": 2, "tag": "input", "type": "text", "descriptor": "Which quantum algorithm interests you most, and why?", "value": "", "required": True},
+        ])
+        from tools import form_agent
+        proposal = {"fills": [{"index": 2, "kind": "text", "key": "agent", "label": "Which quantum algorithm", "value": "5"}],
+                    "backend": "local (m)", "asked": 1, "error": ""}
+        with mock.patch.object(form_agent, "propose", return_value=proposal) as asked:
+            out = self._run_submit(submit=True, confirm_company="Acme Quantum", agent="unrecognised")
+        asked.assert_called_once()
+        self.assertEqual(page.filled.get('[data-aja-idx="2"]'), "5")
+        self.assertEqual((out, page.submitted), ("pending", 0), "a form the agent touched waits for a person")
+
+    def test_agent_off_by_default(self):
+        self._submit_page()
+        from tools import form_agent
+        with mock.patch.dict("os.environ", {"AI_JOB_SEARCH_FORM_AGENT": ""}), mock.patch.object(form_agent, "propose") as asked:
+            self._run_submit()
+        asked.assert_not_called()
+
+    def test_the_ats_schema_marks_fields_the_page_did_not_flag_as_required(self):
+        page = self._submit_page(fields=[
+            {"index": 0, "tag": "input", "type": "text", "descriptor": "First name", "value": "", "required": True, "id": "first_name"},
+            {"index": 1, "tag": "input", "type": "file", "descriptor": "Resume", "value": "", "required": True, "id": "resume"},
+            {"index": 2, "tag": "input", "type": "text", "descriptor": "", "value": "", "required": False, "id": "question_9"},
+        ])
+        from tools.form_schema import FormSchema, _field
+        schema = FormSchema("greenhouse", "u", [_field(0, "What U.S. state do you reside in?", required=True, name="question_9")])
+        out = self._run_submit(submit=True, confirm_company="Acme Quantum", schema_fn=lambda u, p: schema)
+        self.assertEqual((out, page.submitted), ("ineligible", 0),
+                         "the API marks the unlabeled US-state question required, so the residence lock is found and nothing is sent")
+
     def test_required_fields_nobody_filled_block_the_submit(self):
         page = self._submit_page(fields=[
             {"index": 0, "tag": "input", "type": "text", "descriptor": "First name", "value": "", "required": True},

@@ -1,5 +1,5 @@
 ---
-framework_version: 1.0.2
+framework_version: 1.0.3
 ---
 
 # Agent Guidelines: AI Job Search
@@ -19,6 +19,7 @@ To prevent duplication and configuration drift across different AI agent framewo
    - Job-portal search CLIs are installed under `.agents/skills/` in the portable Agent Skills format (with a `SKILL.md` per portal). None ship with this repo: copy them in from [community-portals](https://github.com/ai-job-search-dev/community-portals). Codex and Antigravity discover these automatically; the `/scrape` workflow in [.claude/skills/job-scraper/](.claude/skills/job-scraper/) orchestrates them.
 4. **Automated Pipeline (`tools/`):**
    - Ingestion, ranking, tailoring and the human-in-the-loop apply assistant (`tools/pipeline.py`, `ranker.py`, `tailor.py`, `browser_apply.py`, `form_probe.py`) are operated through [.claude/skills/quantum-pipeline/](.claude/skills/quantum-pipeline/SKILL.md). Read it before running or changing any of them: it holds the commands, the status lifecycle, the configuration map and the hard rules (never click Submit, never bypass the approved-host check, never write to the database by hand).
+   - Failures are recorded, not hidden: start a maintenance session with `python -m tools failures --owner agent --json`, finish interrupted runs with `python -m tools resume`, and never apply twice to one position (see the skill's "Never apply twice").
    - Screening rules live only in the `preferences:` block of `profile/master_profile.yaml`; see [config/PREFERENCES.md](config/PREFERENCES.md).
 5. **Searching for a different role:**
    - To configure the repo for any role (QA tester, backend, designer, ...), follow [.claude/skills/role-setup/SKILL.md](.claude/skills/role-setup/SKILL.md). It works with general tools and has a manual path; `tools/presets.py` is a convenience, not a requirement.

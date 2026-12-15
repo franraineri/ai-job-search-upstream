@@ -4,7 +4,9 @@
 
 # python-jobspy generalist search parameters
 jobspy:
-  # Google Jobs returned no data in testing (blocked), so it is left out. Add "google" to retry it.
+  # Google Jobs returned no data in testing (blocked), so it is left out. Add "google" to retry it: the query it needs is
+  # built from each term and region. Also supported: zip_recruiter (US/CA), bayt (Middle East), naukri (India), bdjobs,
+  # hellowork (France). Blocked often? set proxies: ["user:pass@host:port", ...] here or JOBSPY_PROXIES in .env.
   sites:
     - "linkedin"
     - "indeed"
@@ -20,6 +22,13 @@ jobspy:
     - "Quantum Research Engineer"
     - "Quantum Machine Learning Engineer"
     - "Quantum Cloud Platform Engineer"
+    - "Quantum Computing Intern"
+    - "Quantum Software Intern"
+    - "Quantum Internship"
+    - "Junior Quantum Developer"
+    - "Quantum Graduate Program"
+    - "Quantum Working Student"
+    - "Quantum Research Intern"
   # Every term runs in every region. Indeed uses country_indeed, so each region sets its own.
   regions:
     - { name: "Worldwide remote", location: "Remote", country_indeed: "usa" }
@@ -43,17 +52,42 @@ jobspy:
 # Remote job boards with open APIs/feeds (tools/ingest_boards.py).
 # A posting is kept if its title/tags contain a title_keyword, or its text contains a require_keyword.
 job_boards:
-  sources: [remoteok, remotive, himalayas, weworkremotely, hackernews, qubitsok]
+  # Keyless: remoteok remotive himalayas weworkremotely hackernews qubitsok jobicy arbeitnow workingnomads getonbrd 4dayweek
+  # landingjobs rss. adzuna and jooble need a free key in .env (ADZUNA_APP_ID/ADZUNA_APP_KEY, JOOBLE_API_KEY) and skip without it.
+  # Quantum only: quantum_rss (quantum.jobs), quantum_pages (quantumjobslist, Intern Insider), ibm, amazon, google (their
+  # careers search, `<name>_queries`), inspire (INSPIRE-HEP physics positions incl. PhD/master/undergraduate ranks).
+  sources: [remoteok, remotive, himalayas, weworkremotely, hackernews, qubitsok, jobicy, arbeitnow, workingnomads, getonbrd,
+            4dayweek, landingjobs, rss, adzuna, jooble, quantum_rss, quantum_pages, ibm, amazon, google, inspire]
   qubitsok_max_pages: 120   # job pages fetched per run (remote or hybrid engineering roles, never 'PhD required')
   require_keywords: ["quantum", "qiskit", "qubit"]
   title_keywords: ["software engineer", "software developer", "python", "backend", "back-end", "sdk", "compiler"]
-  himalayas_queries: ["quantum", "qiskit", "python software engineer", "angular typescript", "fullstack remote"]
+  himalayas_queries: ["quantum", "qiskit", "quantum intern", "python software engineer", "angular typescript", "fullstack remote"]
   himalayas_extra_queries: ["software engineer remote LATAM", "full stack developer remote", "backend developer remote", "python developer remote"]
   himalayas_pages: 3        # 20 results per search query page
   himalayas_browse_limit: 1000  # jobs fetched from the browse feed per run (cursor-paginated, 100 at a time)
   himalayas_delay_seconds: 0.4
   wwr_feeds: [remote-programming-jobs, remote-back-end-programming-jobs, remote-full-stack-programming-jobs]
   hn_months: 1              # latest N "Ask HN: Who is hiring?" threads
+  board_delay_seconds: 0.5  # pause between pages of one board
+  jobicy_pages: 3           # 100 jobs per page (cursor)
+  arbeitnow_pages: 2        # 300 jobs per page, mostly Europe; apply links redirect to the employer's ATS
+  arbeitnow_remote_only: true
+  getonbrd_categories: [programming, sysadmin-devops-qa, data-science-analytics, machine-learning-ai, mobile-developer]
+  getonbrd_pages: 2         # Latin America and Spain; 100 jobs per category page
+  getonbrd_remote_only: true  # fully remote or remote within a country
+  fourdayweek_pages: 4      # 25 jobs per page
+  fourdayweek_remote_only: true
+  landingjobs_pages: 3      # 50 jobs per page, Portugal and Europe
+  # Any RSS job feed. company: title_at ("Role at Co") | title_at_sign ("Role @ Co") | title_comma ("Role, Co")
+  # | company_colon ("Co: Role") | creator (dc:creator). remote: false when the feed mixes on-site roles.
+  rss_feeds:
+    - {name: remotefirstjobs, url: "https://remotefirstjobs.com/rss/jobs.rss", company: title_at}
+    - {name: jobspresso, url: "https://jobspresso.co/?feed=job_feed", company: creator}
+    - {name: python.org, url: "https://www.python.org/jobs/feed/rss/", company: title_comma, remote: false}
+    - {name: golangprojects, url: "https://www.golangprojects.com/rss.xml", company: title_at_sign, remote: false}
+  adzuna_countries: [gb, us, de, nl, es, au]  # queries default to himalayas_queries; set adzuna_queries to override
+  adzuna_max_days_old: 14
+  jooble_location: remote   # queries default to himalayas_queries; set jooble_queries to override
 
 # Niche portals and community boards for specialized crawlers (Crawl4AI)
 # parser: unitary_fund | generic_page (stores the whole page as ONE posting; only for single-job URLs)

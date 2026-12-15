@@ -32,6 +32,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from tools.config_loader import deep_merge, read_yaml
+from tools.ingest_boards import GENERAL_SOURCES
 from tools.profile_manager import DEFAULT_PROFILE_FILE, load_profile, profile_needs_setup, save_profile
 from tools.profile_schema import RuleSetting, ScreeningRules
 
@@ -40,7 +41,7 @@ PRESETS_DIR = CONFIG_DIR / "presets"
 LOCAL_DIR = CONFIG_DIR / "local"
 GENERATED = "# presets.py:generated"
 GENERATED_NOTE = GENERATED + ". Edit freely; running `presets.py apply` again rewrites the keys it manages."
-BOARD_SOURCES = ["remoteok", "remotive", "himalayas", "weworkremotely", "hackernews"]
+BOARD_SOURCES = list(GENERAL_SOURCES)  # every board source except the quantum-only ones
 QUANTUM_FOCUS = {"quantum", "quantum_software", "algorithms"}
 QUANTUM_NAME = re.compile(r"quantum|qblox|qubit", re.IGNORECASE)
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")

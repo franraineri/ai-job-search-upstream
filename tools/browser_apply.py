@@ -155,6 +155,7 @@ COLLECT_FIELDS_JS = """
       required: !!(el.required || el.getAttribute('aria-required') === 'true' ||
                    (el.closest('[class*=fieldEntry]') && el.closest('[class*=fieldEntry]').querySelector('label[class*=required], [class*=required]'))),
       name: el.name || '',
+      id: el.id || '',
       placeholder: el.getAttribute('placeholder') || '',
       group: (() => { const g = el.closest('fieldset, [role=radiogroup], [role=group]'); const t = g && g.querySelector('legend, [class*=label], label');
                       const text = t ? t.innerText.replace(/\\s+/g, ' ').trim() : '';
@@ -220,6 +221,51 @@ COLLECT_FIELDS_JS = """
   return out;
 }
 """
+
+
+# Keeps the latest field values in the page (and sessionStorage, which survives a same-site navigation) while a person edits,
+# and on the Submit click, so what they typed can be learned once the form has gone.
+FORM_RECORDER_JS = ("() => { if (window.__ajaRec) return true; window.__ajaRec = true; const collect = " + COLLECT_FIELDS_JS.strip() + ";"
+                    " const save = () => { try { const v = collect(); window.__ajaLast = v; sessionStorage.setItem('aja-last-form', JSON.stringify(v)); }"
+                    " catch (e) {} }; let t; const later = () => { clearTimeout(t); t = setTimeout(save, 400); };"
+                    " document.addEventListener('input', later, true); document.addEventListener('change', later, true);"
+                    " document.addEventListener('submit', save, true);"
+                    " document.addEventListener('click', e => { if (e.target && e.target.closest && e.target.closest('button, input[type=submit]')) save(); }, true);"
+                    " save(); return true; }")
+LAST_FORM_JS = "() => window.__ajaLast || JSON.parse(sessionStorage.getItem('aja-last-form') || 'null')"
+
+
+def _start_recorder(page: Any) -> None:
+    try:
+        page.evaluate(FORM_RECORDER_JS)
+    except Exception as exc:
+        logger.debug(f"form recorder not installed: {exc}")
+
+
+def _learn_from_submit(conn: Any, page: Any, app: Any, job_id: int, profile: MasterProfile, profile_path: Optional[Path],
+                       tool_indexes: Sequence[int]) -> str:
+    """After a confirmed send: store what the person typed (fields the tool did not fill) for this and later applications."""
+    try:
+        snapshot = page.evaluate(LAST_FORM_JS)
+    except Exception:
+        snapshot = None
+    if not isinstance(snapshot, list):
+        return ""
+    try:
+        from tools.answer_bank import learn_answers
+        from tools.preflight import load_job
+        counts = learn_answers(profile, snapshot, tool_indexes, load_job(conn, job_id), Path(app["cv_path"]).parent if app["cv_path"] else None)
+        if counts["bank"]:
+            from tools.profile_manager import save_profile
+            save_profile(profile, profile_path or DEFAULT_PROFILE_FILE)
+    except Exception as exc:
+        logger.warning(f"Could not keep the answers you typed: {exc}")
+        return ""
+    if not (counts["job"] or counts["bank"]):
+        return ""
+    line = f"Kept {counts['job']} answer(s) you typed for this application; {counts['bank']} added to your answer bank for other forms."
+    logger.info(line)
+    return line
 
 
 def split_name(full_name: str) -> Tuple[str, str]:
@@ -330,6 +376,9 @@ def build_answers(profile: MasterProfile) -> Dict[str, str]:
                 answers["start_month"] = MONTHS[int(started.group(2)) - 1]
     answers.update(pick_education(profile))
     return {k: v for k, v in answers.items() if v}
+
+
+CONFIRM_FIELD = re.compile(r"\b(?:confirm|re-?enter|repeat|retype|verify)\b", re.I)
 
 
 def classify_field(descriptor: str, tag: str = "input", input_type: str = "text") -> Optional[str]:
@@ -598,7 +647,8 @@ def plan_fills(
             continue
         if f.get("value") or f.get("type") in ("checkbox", "radio"):
             continue  # boxes and radios are ticked from the answer bank; required_missing reports the unticked ones
-        if key and key in answers and (key not in used or key in REUSABLE_KEYS):
+        repeat = bool(key in ("email", "phone") and CONFIRM_FIELD.search(f.get("descriptor") or ""))  # "Confirm email address"
+        if key and key in answers and (key not in used or key in REUSABLE_KEYS or repeat):
             used.add(key)
             if f.get("role") == "combobox":
                 fills.append({"index": f["index"], "kind": "combo", "key": key, "label": label, "value": answers[key]})
@@ -1172,6 +1222,8 @@ def run_apply(
     check_only: bool = False,
     hand_over: bool = False,
     hand_over_minutes: int = 20,
+    agent: Optional[str] = None,
+    schema_fn: Optional[Callable[[str, str], Any]] = None,
 ) -> str:
     """Returns 'applied', 'pending' or 'blocked'. Nothing is filled unless the final page is on an approved https host.
 
@@ -1229,6 +1281,16 @@ def run_apply(
                     break
                 page.wait_for_timeout(1000)
                 fields = page.evaluate(COLLECT_FIELDS_JS)
+            schema_line = ""
+            try:  # ATS-specific rules: the form as the ATS API describes it corrects what the page reading missed
+                from tools.form_schema import fetch_form, merge_schema
+                schema = (schema_fn or (fetch_form if page_factory is open_browser_page else (lambda u, p: None)))(app["url"], app["portal"] or "")
+                if schema is not None:
+                    merged = merge_schema(fields, schema)
+                    schema_line = (f"  Schema:   {schema.provider} API: {merged['matched']} field(s) matched, {merged['required_added']} marked required"
+                                   + (f"; not shown on the page: {'; '.join(l[:40] for l in merged['not_on_page'][:4])}" if merged["not_on_page"] else ""))
+            except Exception as exc:
+                logger.warning(f"Form schema not read ({type(exc).__name__}: {str(exc)[:120]}); using the page alone")
             from tools.answer_bank import form_language, load_job_answers
             job_answers = load_job_answers(Path(app["cv_path"]).parent)
             drafted_letter = any((a.note or "").startswith("motivation") for a in job_answers)  # the letter carries the model's paragraph
@@ -1257,7 +1319,25 @@ def run_apply(
             filled -= len(lost)
             left += [f.get("label") or f["key"] for f in fills if not f.get("done")]
             fills = [f for f in fills if f.get("done")]
+            from tools import form_agent
+            agent_line, agent_kept = "", []
+            agent_mode = form_agent.mode(agent)
+            if form_agent.should_run(agent_mode, form_recognised(fields), required_missing(fields, fills), left):
+                proposal = form_agent.propose(fields, [f["index"] for f in fills], profile, answers,
+                                              {"company": app["company_name"], "title": app["title"]})
+                if proposal["fills"]:
+                    apply_fills(page, proposal["fills"])
+                    verify_commits(page, proposal["fills"])
+                    agent_kept = [f for f in proposal["fills"] if f.get("done")]
+                    kept_labels = {field_label(next((x for x in fields if x["index"] == f["index"]), {})) for f in agent_kept}
+                    left = [l for l in left if l not in kept_labels]
+                    fills += agent_kept
+                    filled += len(agent_kept)
+                agent_line = (f"  AGENT:    {proposal['backend']} filled {len(agent_kept)} of {proposal['asked']} field(s) it was given; "
+                              "REVIEW them before sending" if not proposal["error"] else f"  AGENT:    not available ({proposal['error'][:100]})")
             _save_form_values(Path(app["cv_path"]).parent, fills, left)
+            _start_recorder(page)
+            tool_indexes = [f["index"] for f in fills]
             summary = [
                 f"  Job:      {app['company_name']} - {app['title']}",
                 f"  Form:     language {bank['language']}" + ("; asks for your own words" if bank["own_words"] else ""),
@@ -1266,6 +1346,10 @@ def run_apply(
                 f"  For you:  {len(left)} field(s) left untouched"
                 + (f": {'; '.join(left[:8])}" if left else ""),
             ]
+            if schema_line:
+                summary.insert(2, schema_line)
+            if agent_line:
+                summary.append(agent_line)
             if lost:
                 summary.append("  NOT KEPT: the page dropped " + "; ".join(l[:40] for l in lost[:6]) + " (left for you)")
             if stuck:
@@ -1285,6 +1369,8 @@ def run_apply(
             blockers = submission_gates(app["company_name"], confirm_company if submit else "(auto-submit off)", fields, fills, result, recognised, allow_model_fix)
             if stuck:
                 blockers.append("the form got stuck while filling")
+            if agent_kept:  # the agent never has permission to send: a person reviews what it wrote
+                blockers.append(f"an AI agent filled {len(agent_kept)} field(s); a person must review them before sending")
             if failed_uploads:
                 # The page may already hold another file (a saved or parsed résumé): sending it would not be the prepared document.
                 blockers.append("the prepared document was not attached (" + ", ".join(failed_uploads) + "); check which file the form holds")
@@ -1365,7 +1451,8 @@ def run_apply(
                 logger.warning(f"Submit was clicked but the page shows {what}. Check the window; if it went through, run --record-applied.")
                 return "pending"
             if hand_over:
-                return _wait_for_human_submit(conn, page, app, job_id, profile, summary, blockers, hand_over_minutes)
+                return _wait_for_human_submit(conn, page, app, job_id, profile, summary, blockers, hand_over_minutes,
+                                              learn=lambda: _learn_from_submit(conn, page, app, job_id, profile, profile_path, tool_indexes))
             if submit:
                 summary.append("  AUTO-SUBMIT BLOCKED: " + "; ".join(blockers) + ". Review and submit yourself, or fix these and run again.")
                 if input_fn is not input:  # an unattended run (pipeline apply): queue it instead of waiting at a prompt
@@ -1375,6 +1462,7 @@ def run_apply(
             if not human_checkpoint("\n".join(summary), input_fn=input_fn):
                 logger.info("No confirmation received. Job stays READY_TO_APPLY.")
                 return "pending"
+            _learn_from_submit(conn, page, app, job_id, profile, profile_path, tool_indexes)
         confirm_application(conn, job_id, cooldown_days=profile.preferences.company_cooldown_days, notes=f"Filled {filled} field(s); submitted by candidate")
         METRICS.increment("applied_total")
         logger.info(f"Recorded APPLIED for job {job_id}; cooldown started for {app['company_name']}.")
@@ -1393,7 +1481,7 @@ def notify(title: str, message: str) -> None:
 
 
 def _wait_for_human_submit(conn: Any, page: Any, app: Any, job_id: int, profile: MasterProfile, summary: List[str],
-                           blockers: List[str], minutes: int) -> str:
+                           blockers: List[str], minutes: int, learn: Optional[Callable[[], str]] = None) -> str:
     """The form is filled; the person solves the CAPTCHA (or fixes what the checks flagged) and clicks Submit. The tool never
     clicks. It watches the page and the application request, and records the result itself."""
     try:
@@ -1420,6 +1508,8 @@ def _wait_for_human_submit(conn: Any, page: Any, app: Any, job_id: int, profile:
             _save_submit_result(app, "confirmed" if outcome == "confirmed" else "server_accepted", server)
             confirm_application(conn, job_id, submission_mode="human_after_prefill", cooldown_days=profile.preferences.company_cooldown_days,
                                 notes="Pre-filled by the tool; CAPTCHA and Submit by the candidate; confirmation detected")
+            if learn is not None:
+                learn()
             METRICS.increment("applied_total")
             logger.info(f"Job {job_id}: your submit went through; recorded APPLIED.")
             try:
@@ -1619,6 +1709,8 @@ if __name__ == "__main__":
     parser.add_argument("--auto", action="store_true", help="Submit without asking when every gate passes; the model review is advisory, HOLD still blocks")
     parser.add_argument("--record-applied", action="store_true", help="After you submitted the form yourself, record it and start the cooldown")
     parser.add_argument("--allow-host", action="append", default=[], help="Extra host (and its subdomains) to trust for this run")
+    parser.add_argument("--agent", nargs="?", const="always", choices=["off", "unrecognised", "always"], default=None,
+                        help="Let the optional AI form agent fill what the rules left (tools/form_agent.py; it never submits)")
     args = parser.parse_args()
     if args.list or args.job_id is None:
         for r in list_ready():
@@ -1637,5 +1729,5 @@ if __name__ == "__main__":
     if args.submit and not args.confirm_company:
         sys.exit("--submit needs --confirm-company with the company's exact name")
     outcome = run_apply(args.job_id, cdp_url=args.cdp_url, extra_hosts=tuple(args.allow_host), submit=args.submit,
-                        confirm_company=args.confirm_company, allow_model_fix=args.allow_model_fix, check_only=args.check)
+                        confirm_company=args.confirm_company, allow_model_fix=args.allow_model_fix, check_only=args.check, agent=args.agent)
     sys.exit(0 if outcome in ("applied", "pending") else 1)

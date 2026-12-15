@@ -22,7 +22,8 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from tools.db import APPLICATION_STAGES, find_prior_application, get_db, init_db, record_application_event, reopen_application
+from tools.db import (APPLICATION_STAGES, find_prior_application, get_db, init_db, mark_already_applied, record_application_event,
+                      record_external_application, reopen_application)
 
 
 def list_applications(conn) -> List[Dict[str, Any]]:
@@ -63,6 +64,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     stg.add_argument("--stage", required=True, choices=[s.lower() for s in APPLICATION_STAGES] + list(APPLICATION_STAGES))
     stg.add_argument("--notes")
     stg.add_argument("--date", help="ISO date or timestamp; default now")
+    add = sub.add_parser("add", help="Record an application you sent outside this tool, so that position is never applied to again")
+    add.add_argument("--company", required=True)
+    add.add_argument("--title", required=True)
+    add.add_argument("--url", default="", help="The posting URL, if any (any board or the employer's page)")
+    add.add_argument("--date", help="ISO date; default now")
+    add.add_argument("--notes", default="")
     rop = sub.add_parser("reopen", help="An UNCONFIRMED submit that did not go through: make it READY_TO_APPLY again")
     rop.add_argument("--job-id", type=int, required=True)
     rop.add_argument("--notes")
@@ -96,6 +103,11 @@ def main(argv: Optional[List[str]] = None) -> int:
             record_application_event(conn, args.application_id, args.stage, occurred_at=args.date,
                                      source="manual", notes=args.notes)
             print(f"application #{args.application_id}: {args.stage.upper()}")
+        elif args.cmd == "add":
+            job_id, app_id = record_external_application(conn, args.company, args.title, args.url, args.date, args.notes)
+            marked = mark_already_applied(conn)
+            print(f"recorded application #{app_id} (job #{job_id}) for {args.company} - {args.title}"
+                  + (f"; {len(marked)} other posting(s) of this position set aside" if marked else ""))
         elif args.cmd == "reopen":
             reopen_application(conn, args.job_id, notes=args.notes)
             print(f"job #{args.job_id}: READY_TO_APPLY again")

@@ -118,6 +118,47 @@ class JobspyIngestTests(unittest.TestCase):
         stats = self._run(RecordingScraper(frames), max_queries=1, is_remote=False)
         self.assertEqual(stats["new"], 1)
 
+    def test_google_gets_its_own_query_and_proxies_are_passed_through(self):
+        cfg = {"jobspy": {**CONFIG["jobspy"], "sites": ["indeed", "google"], "proxies": ["user:pw@proxy:8080"]}}
+        self.cfg.write_text(yaml.safe_dump(cfg))
+        scraper = RecordingScraper()
+        self._run(scraper, max_queries=1)
+        call = scraper.calls[0]
+        self.assertEqual(call["site_name"], ["indeed", "google"])
+        self.assertEqual(call["google_search_term"], f"Quantum Software Engineer jobs remote in {call['location']}")
+        self.assertEqual(call["proxies"], ["user:pw@proxy:8080"])
+
+    def test_google_query_leaves_out_a_placeholder_location(self):
+        self.assertEqual(ingest_jobspy.google_search_term("Python Developer", "Remote", True), "Python Developer jobs remote")
+        self.assertEqual(ingest_jobspy.google_search_term("QA", "Spain", False), "QA jobs in Spain")
+
+    def test_no_google_or_proxy_keys_unless_configured(self):
+        scraper = RecordingScraper()
+        with mock.patch.dict("os.environ", {"JOBSPY_PROXIES": ""}):
+            self._run(scraper, max_queries=1)
+        self.assertTrue(all("google_search_term" not in c and "proxies" not in c for c in scraper.calls))
+
+    def test_structured_salary_is_stated_in_the_text_the_ranker_reads(self):
+        paid = dict(job("Quantum Engineer", "https://x/s", flagged=True), min_amount=90000.0, max_amount=120000.0, currency="USD", interval="yearly")
+        stated = dict(job("Quantum Dev", "https://x/t", flagged=True, description="Python. Salary: $100k - $130k per year."),
+                      min_amount=100000.0, max_amount=130000.0, currency="USD", interval="yearly")
+        self._run(RecordingScraper([frame(paid, stated)]), max_queries=1)
+        with get_db(self.db) as conn:
+            rows = {r["url"]: r["cleaned_description"] for r in conn.execute("SELECT url, cleaned_description FROM jobs")}
+        self.assertTrue(rows["https://x/s"].startswith("Salary: USD 90,000 - USD 120,000 per year."))
+        self.assertFalse(rows["https://x/t"].startswith("Salary: USD"), "a posting that states its pay is left as written")
+
+    def test_accept_onsite_in_keeps_onsite_postings_in_the_target_field(self):
+        prefs = CareerPreferences(location_flex={"enabled": True, "min_hits": 1, "accept_hybrid_abroad": False, "accept_onsite_in": ["EU"]})
+        frames = [frame(job("Quantum Software Intern", "https://x/eu", location="Munich, Germany", description="Qiskit quantum work."),
+                        job("Backend Engineer", "https://x/be", location="Munich, Germany", description="Python APIs."))]
+        with mock.patch.object(ingest_jobspy, "load_preferences", return_value=prefs):
+            scraper = RecordingScraper(frames)
+            self._run(scraper, max_queries=1)
+        with get_db(self.db) as conn:
+            self.assertEqual({r["url"] for r in conn.execute("SELECT url FROM jobs")}, {"https://x/eu"})
+        self.assertFalse(scraper.calls[0]["is_remote"], "sources are asked for on-site jobs too")
+
     def test_raised_errors_are_counted_retried_and_do_not_stop_the_run(self):
         calls = []
 

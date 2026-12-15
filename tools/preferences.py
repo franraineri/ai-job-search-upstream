@@ -12,7 +12,7 @@ import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Tuple, Dict, List, Optional, Set
+from typing import Any, Tuple, Dict, List, Optional, Set
 
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -265,7 +265,8 @@ def onsite_abroad_effect(prefs: CareerPreferences, location: str, is_remote: Opt
     'Remote, Canada'), which in practice require living there. Global or Latin American remote roles are untouched.
 
     With `location_flex` on and a posting in the target field (see `location_flex_applies`), a country-locked remote role
-    is accepted and a hybrid role abroad costs `hybrid_penalty` instead of a veto. Fully on-site roles stay vetoed.
+    is accepted and a hybrid role abroad costs `hybrid_penalty` instead of a veto. Fully on-site roles stay vetoed unless
+    every country they name is in `accept_onsite_in` (then they cost `onsite_penalty`).
     """
     setting = prefs.rules.onsite_abroad
     home = (prefs.work_authorization.current_country or "").upper()
@@ -302,6 +303,8 @@ def onsite_abroad_effect(prefs: CareerPreferences, location: str, is_remote: Opt
         return False, 0.0
     if flex and flex.accept_hybrid_abroad and not is_remote and HYBRID_SIGNAL.search(text):
         return False, flex.hybrid_penalty
+    if flex and flex.accept_onsite_in and not is_remote and named and named <= expand_regions(flex.accept_onsite_in):
+        return False, flex.onsite_penalty  # every named country is one the candidate would move to for this field
     return (True, 0.0) if setting.mode == "veto" else (False, setting.penalty)
 
 
@@ -366,6 +369,26 @@ def posted_monthly_pay(description: str) -> Optional[float]:
     return best
 
 
+SALARY_PERIODS = {"hour": "hour", "hourly": "hour", "month": "month", "monthly": "month", "year": "year", "yearly": "year", "annual": "year"}
+
+
+def salary_line(low: Any, high: Any, currency: Optional[str], period: Optional[str] = None) -> str:
+    """A structured USD range as the sentence `posted_monthly_pay` reads ("Salary: USD 90,000 - USD 120,000 per year."), so a
+    board's salary fields reach the salary floor. Empty for other currencies (the floor is in USD) or a missing range."""
+    def number(value: Any) -> Optional[float]:
+        try:
+            parsed = float(str(value).replace(",", ""))
+        except (TypeError, ValueError):
+            return None
+        return parsed if parsed > 0 else None
+    lo, hi = number(low), number(high)
+    if (currency or "").strip().upper() not in {"USD", "US$", "$"} or not (lo or hi):
+        return ""
+    lo, hi = lo or hi, hi or lo
+    unit = SALARY_PERIODS.get((period or "").strip().lower())
+    return f"Salary: USD {lo:,.0f} - USD {hi:,.0f}" + (f" per {unit}." if unit else ".")
+
+
 def below_salary_floor(prefs: CareerPreferences, description: str) -> Optional[str]:
     """A note when the posting states pay whose top is under the candidate's floor; None when it meets it or says nothing."""
     if not prefs.salary_floor_usd:
@@ -410,9 +433,12 @@ def describe_preferences(prefs: CareerPreferences) -> str:
                 allowed.append("a remote role limited to named countries is acceptable (only the work-authorization penalty applies)")
             if flex.accept_hybrid_abroad:
                 allowed.append(f"a hybrid role abroad (part of the week in an office) is acceptable at a {flex.hybrid_penalty}-point penalty")
+            onsite = (f"A fully on-site role in {', '.join(flex.accept_onsite_in)} is acceptable at a {flex.onsite_penalty}-point "
+                      "penalty (the candidate would move there for it); one elsewhere is still vetoed. ") if flex.accept_onsite_in \
+                else "A role that must be done fully on-site abroad is still vetoed. "
             lines.append(
                 f"EXCEPTION for postings centred on {', '.join(flex.require_keywords)}: " + "; ".join(allowed) + ". "
-                "Do NOT veto those for location. A role that must be done fully on-site abroad is still vetoed. "
+                "Do NOT veto those for location. " + onsite +
                 "'Hybrid' here means the working arrangement, not hybrid cloud or hybrid quantum-classical technology."
             )
     lines.append(f"Seniority: penalise senior titles by {prefs.seniority.senior_penalty} and staff/principal by {prefs.seniority.staff_penalty} points.")

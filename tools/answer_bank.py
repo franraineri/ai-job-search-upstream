@@ -19,8 +19,10 @@ the model rewriting them, and the declaration box is ticked only if every free-t
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -30,7 +32,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from pydantic import BaseModel, Field
 
-from tools.profile_schema import BankEntry, FormAnswer, MasterProfile
+from tools.profile_schema import BankEntry, FormAnswer, MasterProfile, Stance
 from tools.prompts import render as render_prompt
 
 TOPICS: List[Tuple[str, str]] = [
@@ -848,6 +850,78 @@ def answer_form(
                 answers.append(FormAnswer(pattern=re.escape((field.get("descriptor") or "")[:80]), answer="Yes", approved=True, note="own_words"))
                 report.append("own-words declaration accepted: every free-text answer is your approved bank text")
     return {"answers": answers, "ticks": ticks, "report": report, "language": lang, "own_words": own_words}
+
+
+LEARN_MAX_GLOBAL_CHARS = 120  # longer answers (motivation, essays) belong to one application, not to every form
+# Never stored: demographic, health and record questions (EEO forms) stay a person's choice on every form.
+NEVER_LEARN = re.compile(r"gender|\bsex\b|race|ethnic|disab|veteran|sexual|orientation|religio|pronoun|criminal|convict|health|marital|"
+                         r"date of birth|\bage\b|social security|national id|passport number", re.I)
+JOB_ONLY = re.compile(r"salary|compensation|pay expectation|expected pay|rate|start date|available to start|why|motivat", re.I)
+_PLACE_BOUND = re.compile(r"authori[sz]ed|right to work|sponsor|visa|relocat|reside|based in|commute|work permit|citizen", re.I)
+
+
+def learned_pattern(question: str) -> str:
+    """A label-matching regex for a question as asked: its first words, escaped, with flexible spacing."""
+    words = re.findall(r"[\w'’-]+", normalize_question(question))[:12]
+    return r"\b" + r"\W+".join(re.escape(w) for w in words) if words else ""
+
+
+def learn_answers(profile: MasterProfile, snapshot: Sequence[Dict[str, Any]], skip_indexes: Sequence[int], job: Dict[str, Any],
+                  folder: Optional[Path]) -> Dict[str, int]:
+    """Keep what you typed or picked on a form you sent, so no form asks you twice: every answer goes into the application's
+    answers.yaml (approved: you sent it), and a short one also into the profile's answer bank as a stance, tied to the job's
+    regions when the question is about a place (authorization, visa, relocation). Sensitive and contact fields are skipped:
+    the profile already answers those. Returns the counts; the caller saves the profile."""
+    from tools.browser_apply import build_answers, classify_field
+    import yaml
+    skip = set(skip_indexes)
+    known = {k for k, v in build_answers(profile).items() if v}
+    learned: List[Dict[str, Any]] = []
+    for f in snapshot or []:
+        if f.get("index") in skip or f.get("type") in ("file", "hidden", "password", "checkbox") or not f.get("value"):
+            continue
+        question = ((f.get("group") if f.get("type") == "radio" else "") or f.get("descriptor") or "").strip()
+        if not question or NEVER_LEARN.search(question) or classify_field(question, f.get("tag", "input"), f.get("type", "text")) in known:
+            continue  # the profile already answers it (name, email, phone, links...)
+        if f.get("type") == "radio":
+            answer, choice = (f.get("descriptor") or "").strip(), True
+        elif f.get("tag") == "select":
+            answer, choice = str(f.get("value")).strip(), True
+            if f.get("options") and answer not in f["options"]:
+                continue  # the option's internal value, not its text
+        else:
+            answer, choice = str(f.get("value")).strip(), False
+        if answer and not any(l["question"] == question for l in learned):
+            learned.append({"question": question, "answer": answer, "choice": choice,
+                            "long": f.get("tag") == "textarea" or bool(JOB_ONLY.search(question))})
+    if not learned:
+        return {"job": 0, "bank": 0}
+    stamp = datetime.now().strftime("%Y-%m-%d")
+    added_job = 0
+    if folder is not None:
+        path = Path(folder) / "answers.yaml"
+        data = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) if path.is_file() else {}
+        items = data.setdefault("answers", [])
+        known = {i.get("pattern") for i in items}
+        for l in learned:
+            pattern = learned_pattern(l["question"])
+            if pattern and pattern not in known:
+                items.append({"pattern": pattern, "answer": l["answer"], "approved": True, "note": f"typed by you on {stamp}"})
+                added_job += 1
+        path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    bank = profile.answer_bank
+    patterns = {s.pattern for s in bank.stances}
+    regions = sorted(job_regions(job.get("location") or "", job.get("description") or ""))
+    added_bank = 0
+    for l in learned:
+        pattern = learned_pattern(l["question"])
+        if l["long"] or len(l["answer"]) > LEARN_MAX_GLOBAL_CHARS or not pattern or pattern in patterns:
+            continue
+        bank.stances.append(Stance(id=f"learned-{hashlib.sha1(pattern.encode()).hexdigest()[:8]}", pattern=pattern, answer=l["answer"],
+                                   regions=regions if _PLACE_BOUND.search(l["question"]) else [], choice_only=l["choice"], approved=True))
+        patterns.add(pattern)
+        added_bank += 1
+    return {"job": added_job, "bank": added_bank}
 
 
 def load_job_answers(folder: Path) -> List[FormAnswer]:

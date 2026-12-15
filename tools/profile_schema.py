@@ -185,6 +185,11 @@ class LocationFlex(BaseModel):
     accept_hybrid_abroad: bool = Field(
         True, description="Hybrid postings abroad get hybrid_penalty instead of a veto; fully on-site ones stay vetoed")
     hybrid_penalty: float = Field(1.5, ge=0.0, le=5.0)
+    accept_onsite_in: List[str] = Field(
+        default_factory=list,
+        description="Regions or ISO countries (e.g. ['EU']) where an on-site or hybrid posting in the target field costs "
+                    "onsite_penalty instead of a veto: places you could move to for the right role, such as an internship")
+    onsite_penalty: float = Field(2.0, ge=0.0, le=5.0)
 
 
 class CareerPreferences(BaseModel):

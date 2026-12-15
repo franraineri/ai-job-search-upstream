@@ -536,7 +536,18 @@ def run_tailor(
         if not jobs:
             logger.info("No SHORTLISTED jobs awaiting tailoring.")
             return []
+        from tools.db import find_prior_application, update_job_status
         for job in jobs:
+            prior = find_prior_application(conn, int(job["id"]))
+            if prior is not None:
+                reason = f"already applied to this position as job #{prior['job_id']} on {str(prior['applied_at'])[:10]}"
+                if prior["job_id"] != int(job["id"]):
+                    update_job_status(conn, int(job["id"]), "IGNORED", rejection_reason=reason)
+                    conn.commit()
+                logger.info(f"Skipping job {job['id']}: {reason}")
+                results.append({"job_id": int(job["id"]), "company": job["company_name"], "title": job["title"],
+                                "status": "ALREADY_APPLIED", "messages": [reason], "folder": ""})
+                continue
             try:
                 res = tailor_job(conn, job, profile, out_root=out_root, dry_run=dry_run, review_model=review_model)
             except Exception as exc:

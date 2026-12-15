@@ -13,7 +13,8 @@ import os
 import sys
 import threading
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from contextlib import contextmanager
+from typing import Any, Dict, Iterator, Optional
 
 # Log Levels
 LOG_LEVEL_NAME = os.environ.get("LOG_LEVEL", "INFO").upper()
@@ -121,6 +122,24 @@ class FunnelMetrics:
 
 METRICS = FunnelMetrics()
 
+_RUN_SINKS: list = []  # open files that receive every log line as JSON while a run_log() block is active
+
+
+@contextmanager
+def run_log(path: Any) -> Iterator[Any]:
+    """Copy every log line (all levels from INFO, any LOG_FORMAT) as one JSON object per line into `path` for this block,
+    so a run can be read back later by a person or an agent without scrolling the terminal."""
+    from pathlib import Path
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    handle = open(target, "a", encoding="utf-8")
+    _RUN_SINKS.append(handle)
+    try:
+        yield target
+    finally:
+        _RUN_SINKS.remove(handle)
+        handle.close()
+
 
 class StructuredLogger:
     """Configurable logger emitting formatted console strings or structured JSON."""
@@ -138,6 +157,13 @@ class StructuredLogger:
 
         timestamp = datetime.now(timezone.utc).isoformat()
         extra_data = extra or {}
+        for sink in list(_RUN_SINKS):
+            try:
+                sink.write(json.dumps({"timestamp": timestamp, "level": level_name, "logger": self.name, "message": message,
+                                       **extra_data}, default=str) + "\n")
+                sink.flush()
+            except (OSError, ValueError):
+                pass
 
         if LOG_FORMAT == "json":
             entry = {

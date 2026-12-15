@@ -172,7 +172,7 @@ class PersonioInRunAtsTests(unittest.TestCase):
             "companies": [
                 {
                     "name": "Unknown Co",
-                    "ats_provider": "smartrecruiters",
+                    "ats_provider": "taleo",
                     "slug": "unknown-co",
                     "domain": "unknown.com",
                     "enabled": True,

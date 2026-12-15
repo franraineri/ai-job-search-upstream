@@ -69,6 +69,38 @@ def cached_get(ttl: Optional[float] = None) -> Callable[..., Any]:
                                                 allowable_methods=("GET",), stale_if_error=True)
     session = _session
     return lambda url, **kwargs: session.get(url, expire_after=lifetime, **kwargs)
+def hard_deadline(timeout: float) -> float:
+    """Wall-clock limit for one request. `requests`' timeout is per socket read, so a server that keeps a connection open
+    and trickles bytes never trips it; this bounds the whole call (AI_JOB_SEARCH_HTTP_DEADLINE overrides, 0 disables)."""
+    try:
+        configured = float(os.environ.get("AI_JOB_SEARCH_HTTP_DEADLINE", "") or -1)
+    except ValueError:
+        configured = -1
+    return configured if configured >= 0 else max(30.0, timeout * 4)
+
+
+def _call_with_deadline(fn: Callable[[], Any], seconds: float) -> Any:
+    """Run `fn` in a daemon thread; raise requests.Timeout when it has not returned within `seconds` (the thread is abandoned)."""
+    if seconds <= 0:
+        return fn()
+    import threading
+    box: Dict[str, Any] = {}
+
+    def run() -> None:
+        try:
+            box["value"] = fn()
+        except BaseException as exc:  # handed back to the caller's thread
+            box["error"] = exc
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    worker.join(seconds)
+    if worker.is_alive():
+        raise requests.Timeout(f"no complete answer within {seconds:.0f}s (wall-clock deadline)")
+    if "error" in box:
+        raise box["error"]
+    return box["value"]
+
+
 def get_with_retry(
     url: str,
     *,
@@ -89,7 +121,7 @@ def get_with_retry(
     for attempt in range(1, attempts + 1):
         wait: Optional[float] = None
         try:
-            response = get(url, headers=headers, params=params, timeout=timeout)
+            response = _call_with_deadline(lambda: get(url, headers=headers, params=params, timeout=timeout), hard_deadline(timeout))
         except (requests.ConnectionError, requests.Timeout) as exc:
             last_error, response = exc, None
         else:
@@ -102,3 +134,30 @@ def get_with_retry(
     if last_error is not None:
         raise last_error
     return response
+
+
+def redirect_target(url: str, *, headers: Optional[Dict[str, str]] = None, timeout: float = 15,
+                    get: Optional[Callable[..., Any]] = None) -> Optional[str]:
+    """The Location of a single redirect from `url` (not followed, not cached), or None when it does not redirect."""
+    fetch = get or requests.get
+    resp = get_with_retry(url, headers=headers, timeout=timeout, attempts=2,
+                          get=lambda u, **kw: fetch(u, allow_redirects=False, **kw))
+    if resp is None or resp.status_code not in {301, 302, 303, 307, 308}:
+        return None
+    return (resp.headers or {}).get("Location") or None
+
+
+def post_with_retry(
+    url: str,
+    *,
+    json_body: Any = None,
+    headers: Optional[Dict[str, str]] = None,
+    timeout: float = 15,
+    attempts: int = 3,
+    post: Optional[Callable[..., Any]] = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> Any:
+    """POST a JSON body with the same retry rules as `get_with_retry`; never cached. For read-only search endpoints (Workday, Jooble)."""
+    send = post or requests.post
+    return get_with_retry(url, headers=headers, timeout=timeout, attempts=attempts, sleep=sleep,
+                          get=lambda u, params=None, **kw: send(u, json=json_body, **kw))

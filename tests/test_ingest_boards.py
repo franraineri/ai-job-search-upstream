@@ -42,7 +42,7 @@ class SourceParsingTests(unittest.TestCase):
         # Provide: 1 search response (page 1 for "quantum"), extra queries (4 more) → 5 search calls, then browse feed call.
         empty_search = {"jobs": []}
         all_responses = [{"jobs": [item_ar, item_us, item_ar, item_ww]}] + [empty_search] * 10
-        cfg = {**CFG, "himalayas_browse_limit": 5}
+        cfg = {**CFG, "himalayas_browse_limit": 5, "himalayas_country": "Argentina"}
         responses = iter(all_responses)
         with mock.patch.object(boards, "get_with_retry", side_effect=lambda url, **kw: response(next(responses))):
             jobs = boards.fetch_himalayas(cfg)
