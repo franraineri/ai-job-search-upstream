@@ -2,8 +2,8 @@
 """Optional AI agent for application forms the rule-based filler cannot finish. It proposes values; it never submits.
 
 When it runs (AI_JOB_SEARCH_FORM_AGENT, or `browser_apply.py --agent` for one run):
-  off           never (default)
-  unrecognised  only when no application form was recognised on the page, or the page left required fields unfilled
+  off           never
+  unrecognised  only when no application form was recognised on the page, or the page left required fields unfilled (default)
   always        on every form, for whatever the rules left
 
 Which agent (AI_JOB_SEARCH_FORM_AGENT_BACKEND), any OpenAI-compatible chat server:
@@ -15,7 +15,8 @@ Model: AI_JOB_SEARCH_FORM_AGENT_MODEL (defaults: the local_llm.sh variant, or AI
 
 Safety: the agent only sees fields the rules left, gets only the facts below, can only fill text, dropdown and radio
 fields (never files, consent boxes or Submit), any dropdown or radio value must be one of the field's own options, and a
-form it touched is never auto-submitted: a person reviews it first.
+form is auto-submitted only when every value the agent wrote is grounded in a profile fact (`grounded`: it appears in a
+fact or matches one closely); any other agent value sends the form to a person first.
 """
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence
 
 from pydantic import BaseModel, Field
 
@@ -66,7 +67,7 @@ class Backend:
 
 
 def mode(override: Optional[str] = None) -> str:
-    value = (override or os.environ.get("AI_JOB_SEARCH_FORM_AGENT", "off")).strip().lower()
+    value = (override or os.environ.get("AI_JOB_SEARCH_FORM_AGENT", "unrecognised")).strip().lower()
     return value if value in MODES else "off"
 
 
@@ -144,6 +145,21 @@ def profile_facts(profile: Any, answers: Dict[str, str]) -> Dict[str, Any]:
         value = getattr(profile, attr, None)
         if value:
             facts[attr] = str(value)[:800]
+    identity = getattr(profile, "identity", None)
+    if identity is not None and getattr(identity, "languages", None):
+        facts["languages"] = [f"{lang.name}: {lang.level}" for lang in identity.languages]
+    education = getattr(profile, "education", None) or []
+    if education:
+        facts["education"] = [{"degree": e.degree, "institution": e.institution, "period": e.period,
+                               "status": "in progress" if e.completed is False else "completed"} for e in education]
+    experience = getattr(profile, "experience", None) or []
+    if experience:
+        facts["experience"] = [{"company": e.company, "role": e.role, "from": e.start_date, "to": e.end_date or "present",
+                                "location": e.location} for e in experience]
+    bank = getattr(profile, "answer_bank", None)
+    stances = [s for s in getattr(bank, "stances", []) or [] if getattr(s, "approved", False) and not getattr(s, "regions", None)]
+    if stances:
+        facts["approved_answers"] = {s.id: s.answer for s in stances if not SENSITIVE_FACT.search(s.id)}
     skills = getattr(profile, "skills", None)
     if skills:
         facts["skills"] = json.loads(json.dumps(skills, default=lambda o: getattr(o, "model_dump", lambda: str(o))()))
@@ -161,6 +177,38 @@ def build_messages(candidates: List[Dict[str, Any]], facts: Dict[str, Any], job:
     return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": json.dumps(user, ensure_ascii=False, default=str)}]
 
 
+SENSITIVE_FACT = re.compile(r"password|token|secret|passport_number|national_id", re.I)
+GROUNDED_SCORE = 90
+
+
+def _fact_strings(value: Any) -> List[str]:
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in _fact_strings(v)]
+    if isinstance(value, (list, tuple)):
+        return [s for v in value for s in _fact_strings(v)]
+    return [str(value)] if value not in (None, "", False) else []
+
+
+def grounded(value: str, facts: Dict[str, Any]) -> bool:
+    """True when a proposed value is backed by a fact: it appears in one, or matches one closely (an option such as
+    "Master's Degree" for the fact "Master's"). Long free text is never counted as grounded: a person reviews it."""
+    from rapidfuzz import fuzz
+    text = (value or "").strip()
+    if not text or len(text) > 120:
+        return False
+    folded = text.casefold()
+    pieces = [p.casefold() for p in _fact_strings(facts)]
+    if any(folded in p or (len(p) >= 2 and p in folded and len(p) * 2 >= len(folded)) for p in pieces):
+        return True
+    return any(fuzz.token_set_ratio(folded, p) >= GROUNDED_SCORE for p in pieces if len(p) <= 200)
+
+
+def mark_grounded(fills: List[Dict[str, Any]], facts: Dict[str, Any]) -> List[Dict[str, Any]]:
+    for f in fills:
+        f["grounded"] = grounded(f.get("label_value") or f.get("value", ""), facts)
+    return fills
+
+
 def to_fills(plan: AgentPlan, candidates: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Validated fills in browser_apply's shape; anything outside the candidates or the options is dropped."""
     by_index = {c["index"]: c for c in candidates}
@@ -175,7 +223,7 @@ def to_fills(plan: AgentPlan, candidates: List[Dict[str, Any]]) -> List[Dict[str
             match = next((o for o in c["options"] if o.casefold() == value.casefold()), None)
             if match is not None:
                 fills.append({"index": c["option_index"][match], "kind": "tick", "key": "agent", "label": c["question"][:80],
-                              "value": "checked", "note": note})
+                              "value": "checked", "label_value": match, "note": note})
         elif c["options"]:
             match = next((o for o in c["options"] if o.casefold() == value.casefold()), None)
             if match is not None:
@@ -203,9 +251,10 @@ def propose(fields: Sequence[Dict[str, Any]], done: Sequence[int], profile: Any,
     try:
         chosen = chosen or backend()
         client = client or make_agent_client(chosen)
+        facts = profile_facts(profile, answers)
         plan = client.chat.completions.create(model=chosen.model, response_model=AgentPlan, temperature=0.0, max_retries=1,
-                                              messages=build_messages(candidates, profile_facts(profile, answers), job))
+                                              messages=build_messages(candidates, facts, job))
     except Exception as exc:
         logger.warning(f"Form agent unavailable: {type(exc).__name__}: {str(exc)[:160]}")
         return {"fills": [], "backend": chosen.describe() if chosen else "", "asked": len(candidates), "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
-    return {"fills": to_fills(plan, candidates), "backend": chosen.describe(), "asked": len(candidates), "error": ""}
+    return {"fills": mark_grounded(to_fills(plan, candidates), facts), "backend": chosen.describe(), "asked": len(candidates), "error": ""}

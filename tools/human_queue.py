@@ -88,7 +88,7 @@ def main(argv=None) -> int:
             else:
                 outcome = open_manual(r["job_id"], r["url"], r["company"], r["title"], args.cdp_url)
         finally:
-            if outcome != "applied":
+            if outcome not in ("applied", "closed"):
                 with get_db() as conn:
                     mark_needs_human(conn, r["job_id"], r["notes"] or "waiting for you")
         done += outcome == "applied"

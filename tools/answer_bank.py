@@ -900,7 +900,7 @@ def learn_answers(profile: MasterProfile, snapshot: Sequence[Dict[str, Any]], sk
     added_job = 0
     if folder is not None:
         path = Path(folder) / "answers.yaml"
-        data = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) if path.is_file() else {}
+        data = read_yaml(path)
         items = data.setdefault("answers", [])
         known = {i.get("pattern") for i in items}
         for l in learned:
@@ -937,6 +937,26 @@ def load_job_answers(folder: Path) -> List[FormAnswer]:
             out.append(FormAnswer(pattern=item["pattern"], answer=item["answer"], approved=bool(item.get("approved", False)), note=item.get("note")))
         except (KeyError, TypeError, ValueError):
             continue
+    return out
+
+
+COMPANY_REUSE_SKIP = re.compile(r"why (?:this|the) (?:role|position)|salary|compensation|rate|start date", re.I)
+
+
+def load_company_answers(folder: Path) -> List[FormAnswer]:
+    """Approved answers from the other applications to the same company (sibling folders `<company>_<job>_<title>`), so a
+    question the company asks on every form is answered once. Role-bound answers (why this role, pay, start date) stay put."""
+    company = folder.name.split("_", 1)[0]
+    out: List[FormAnswer] = []
+    seen = {a.pattern for a in load_job_answers(folder)}
+    for sibling in sorted(folder.parent.glob(f"{company}_*")):
+        if sibling == folder or not sibling.is_dir():
+            continue
+        for answer in load_job_answers(sibling):
+            if answer.approved and answer.pattern not in seen and not COMPANY_REUSE_SKIP.search(answer.pattern) \
+                    and not (answer.note or "").startswith("motivation"):
+                seen.add(answer.pattern)
+                out.append(answer.model_copy(update={"note": f"reused from {sibling.name}"}))
     return out
 
 

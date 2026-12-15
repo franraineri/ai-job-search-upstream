@@ -21,6 +21,7 @@ import os
 import re
 import sys
 from contextlib import contextmanager
+from datetime import date
 from pathlib import Path
 from typing import Sequence, Any, Callable, Dict, Iterator, List, Optional, Tuple
 from urllib.parse import urlparse
@@ -30,6 +31,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from tools import ats_providers
 from tools.db import (
+    STATUS_CLOSED,
     STATUS_IGNORED,
     STATUS_READY_TO_APPLY,
     check_company_cooldown,
@@ -91,6 +93,42 @@ ID_NOISE = re.compile(
     r"(?<![0-9a-f])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f])|https?://\S+|\bquestion_\d+\b", re.IGNORECASE
 )
 MAX_LABEL_CHARS = 90  # longer text is a custom question (visa, authorization...), never a profile field
+QUESTION_KEYS: List[Tuple[str, "re.Pattern[str]"]] = [
+    ("school", re.compile(r"^\W*(?:at |from )?(?:which|what) (?:university|college|school|institution)\b|"
+                          r"(?:university|college|school|institution) (?:did you|you) (?:attend|graduate|earn|get|study)|"
+                          r"^\W*(?:en )?qu[eé] universidad", re.I)),
+    ("discipline", re.compile(r"(?:area|field|subject) of stud(?:y|ies)|what (?:did you|do you) study|what (?:was|is) your major|"
+                              r"(?:degree|bachelor'?s?|master'?s?) (?:subject|major|discipline)|qu[eé] estudiaste|[aá]rea de estudio", re.I)),
+    ("end_year", re.compile(r"(?:what|which) year did you graduate|year of graduation|graduation year|"
+                            r"when did you (?:graduate|finish your degree)|a[nñ]o de (?:egreso|graduaci[oó]n)", re.I)),
+    ("current_company", re.compile(r"(?:who|which company) (?:is your|do you work for|are you working for)|"
+                                   r"(?:where|for whom) do you (?:currently )?work|current (?:employer|company)\b|"
+                                   r"d[oó]nde trabaj[aá]s", re.I)),
+    ("current_title", re.compile(r"what is your (?:current )?(?:job )?(?:title|role|position)\b|current (?:job )?title\b", re.I)),
+]
+
+
+def question_key(descriptor: str) -> Optional[str]:
+    """A profile key for a question worded as a sentence ("At which university did you earn your degree?"), or None."""
+    text = re.sub(r"\s+", " ", ID_NOISE.sub(" ", descriptor or "")).strip()
+    if len(text) > 160 or SENSITIVE.search(text):
+        return None
+    return next((key for key, pattern in QUESTION_KEYS if pattern.search(text)), None)
+CERTIFICATE_FILE = re.compile(r"certificat|diploma|\bcredentials?\b|certificaci[oó]n|zertifikat", re.I)
+
+
+def certificates_path(profile_name: str = "") -> Optional[str]:
+    """The certificates bundle (tools/certificates.py) for 'Upload certificates' fields; None when there are none."""
+    try:
+        from tools.certificates import certificates_pdf
+        if not profile_name:
+            profile_name = load_profile(DEFAULT_PROFILE_FILE).identity.name
+        return certificates_pdf(profile_name.replace(" ", "_"))
+    except Exception as exc:
+        logger.warning(f"Certificates bundle not available: {exc}")
+        return None
+
+
 SKIP_INPUT_TYPES = {"hidden", "password", "checkbox", "radio", "submit", "button", "image", "reset"}
 CAPTCHA_MARKERS = ("captcha", "recaptcha", "hcaptcha", "turnstile")
 APPROVED_APPLY_HOSTS = ats_providers.approved_apply_hosts()
@@ -113,6 +151,16 @@ COLLECT_FIELDS_JS = """
       const q = el.closest('li.application-question, .application-question, [class*=fieldEntry]');
       const t = q && q.querySelector('.application-label, .text, label');
       if (t && t.innerText.trim()) parts.push(t.innerText.split('\\n')[0]);
+    }
+    if (!parts.length && (el.id || el.name) && el.type !== 'checkbox' && el.type !== 'radio' && el.type !== 'file') {  // Rippling: the question is an ancestor's text
+      let n = el;
+      for (let k = 0; k < 10 && n; k++) {
+        n = n.parentElement;
+        if (!n || n.querySelectorAll('input:not([type=hidden]), textarea, select').length > 3) break;
+        const own = (el.value || '').trim();
+        const text = (n.innerText || '').replace(own, '').trim();
+        if (/[A-Za-zÀ-ÿ]{3}/.test(text)) { parts.push(text.slice(0, 300)); break; }
+      }
     }
     ['aria-label', 'placeholder', 'name', 'id', 'autocomplete'].forEach(a => { const v = el.getAttribute(a); if (v) parts.push(v); });
     const generic = /^(?:click to upload|upload|choose file|browse|drop files?)/i;
@@ -375,7 +423,46 @@ def build_answers(profile: MasterProfile) -> Dict[str, str]:
             if started.group(2):
                 answers["start_month"] = MONTHS[int(started.group(2)) - 1]
     answers.update(pick_education(profile))
+    answers.update(profile_dates(profile))
     return {k: v for k, v in answers.items() if v}
+
+
+def profile_dates(profile: MasterProfile, today: Optional[date] = None) -> Dict[str, str]:
+    """ISO dates a split date field (MM / DD / YYYY) may ask for: the date of birth and the earliest start date
+    (today plus the notice period in the `notice_period` stance)."""
+    from datetime import timedelta
+    today = today or date.today()
+    stances = {s.id: s.answer for s in profile.answer_bank.stances if s.approved}
+    out: Dict[str, str] = {}
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(stances.get("date_of_birth", ""))):
+        out["birth_date_iso"] = str(stances["date_of_birth"])
+    days = re.search(r"(\d+)\s*(day|week)", str(stances.get("notice_period", "")), re.I)
+    if days:
+        out["start_date_iso"] = (today + timedelta(days=int(days.group(1)) * (7 if days.group(2).lower() == "week" else 1))).isoformat()
+    return out
+
+
+DATE_PART = {"month": (r"\bmonth\b|^mm$", 1), "day": (r"\bday\b|^dd$", 2), "year": (r"\byear\b|^yyyy$|^yy$", 0)}
+BIRTH_QUESTION = re.compile(r"date of birth|birth ?date|\bdob\b|fecha de nacimiento|born", re.I)
+START_QUESTION = re.compile(r"start date|available (?:to )?start|earliest (?:available )?(?:start|date)|availability date|when can you start|"
+                            r"fecha de inicio|disponib", re.I)
+
+
+def date_part_value(f: Dict[str, Any], answers: Dict[str, str]) -> Optional[str]:
+    """The month, day or year for one box of a split date field, or None when the field is not one."""
+    own = " ".join(str(f.get(k) or "") for k in ("placeholder", "name", "id")).strip()
+    tail = (f.get("descriptor") or "").rsplit(" ", 1)[-1]
+    part = (next((p for p, (pattern, _) in DATE_PART.items() if re.search(pattern, f.get("placeholder") or "", re.I)), None)
+            or next((p for p in DATE_PART if re.search(rf"[-_]{p}\b", own, re.I)), None)
+            or next((p for p in DATE_PART if tail.lower() == p), None))
+    if part is None:
+        return None
+    descriptor = f.get("descriptor") or ""
+    iso = answers.get("birth_date_iso") if BIRTH_QUESTION.search(descriptor) else answers.get("start_date_iso") if START_QUESTION.search(descriptor) else None
+    if not iso:
+        return None
+    value = iso.split("-")[DATE_PART[part][1]]
+    return value[2:] if part == "year" and re.fullmatch(r"yy", f.get("placeholder") or "", re.I) else value
 
 
 CONFIRM_FIELD = re.compile(r"\b(?:confirm|re-?enter|repeat|retype|verify)\b", re.I)
@@ -394,12 +481,18 @@ def classify_field(descriptor: str, tag: str = "input", input_type: str = "text"
         head = re.split(r"\s*[(\[]|\s[:.–—-]\s", descriptor, maxsplit=1)[0]
         if len(head) <= 40 and head != descriptor:
             return classify_field(head, tag, input_type)
+    if input_type != "file" and ("?" in descriptor or len(descriptor) > MAX_LABEL_CHARS):
+        asked = question_key(descriptor)
+        if asked:
+            return asked
     if "?" in descriptor or len(descriptor) > MAX_LABEL_CHARS or SENSITIVE.search(descriptor):
         return None
     if input_type == "file":
         for key, pattern in FIELD_PATTERNS:
             if key in ("cover_letter_file", "resume_file") and pattern.search(descriptor):
                 return key
+        if CERTIFICATE_FILE.search(descriptor):
+            return "certificates_file"
         return None
     if input_type == "email":
         return "email"
@@ -605,11 +698,17 @@ def plan_fills(
     fills: List[Dict[str, Any]] = []
     left: List[str] = []
     used: set = set()
-    files = {"resume_file": cv_path, "cover_letter_file": cover_letter_path}
+    files: Dict[str, Optional[str]] = {"resume_file": cv_path, "cover_letter_file": cover_letter_path}
+    if any(f.get("type") == "file" and CERTIFICATE_FILE.search(f.get("descriptor") or "") for f in fields):
+        files["certificates_file"] = certificates_path()
     for f in fields:
         if f.get("type") != "file" and not (f.get("descriptor") or "").strip():
             continue  # unlabeled helper inputs that sit behind a styled dropdown
         label = field_label(f) or f.get("type") or f.get("tag") or "field"
+        part_value = date_part_value(f, answers) if f.get("tag") == "input" and not f.get("value") else None
+        if part_value:
+            fills.append({"index": f["index"], "kind": "text", "key": "date_part", "label": label, "value": part_value})
+            continue
         approved = next((a for a in approved_answers if getattr(a, "approved", False) and re.search(a.pattern, f.get("descriptor") or "", re.I)), None)
         if approved is not None and f.get("type") not in ("file", "checkbox", "radio") and not f.get("value") and ("answer", approved.pattern) not in used:
             if f.get("tag") in ("select", "button"):
@@ -662,6 +761,26 @@ def plan_fills(
 def detect_captcha(page_html: str) -> bool:
     lowered = page_html.lower()
     return any(marker in lowered for marker in CAPTCHA_MARKERS)
+
+
+CLOSED_URL = re.compile(r"[?&]not_found=true|/404\b|[?&]error=job_not_found|/job_board\?(?:.*&)?error=true", re.I)
+CLOSED_TEXT = re.compile(r"(?:this|the) (?:job|position|posting|role|vacancy) (?:is )?(?:no longer|not) (?:available|open|accepting|active)|"
+                         r"job (?:not found|has been closed|is closed)|position has been filled|no longer accepting applications|is no longer open|"
+                         r"page (?:you(?:'re| are) looking for )?(?:could not be|was not|can'?t be) found|"
+                         r"cette offre n'est plus|esta (?:oferta|vacante) ya no", re.I)
+
+
+def posting_closed(url: str, text: str) -> bool:
+    """The ATS says the posting is gone (Workable redirects to ?not_found=true; others show a 'no longer available' page)."""
+    return bool(CLOSED_URL.search(url or "") or CLOSED_TEXT.search((text or "")[:4000]))
+
+
+def _page_text(page: Any) -> str:
+    try:
+        text = page.evaluate("() => document.body ? document.body.innerText.slice(0, 4000) : ''")
+        return text if isinstance(text, str) else ""
+    except Exception:
+        return ""
 
 
 def form_recognised(fields: List[Dict[str, Any]]) -> bool:
@@ -875,9 +994,12 @@ def same_phone(typed: str, shown: str) -> bool:
         return False
     want, got = re.sub(r"\D", "", typed), re.sub(r"\D", "", shown)
     return len(got) >= 7 and (got == want or want.endswith(got))
-SUBMIT_NAME = re.compile(r"^\s*submit(?:\s+application)?\s*$", re.I)
+SUBMIT_NAME = re.compile(r"^\s*submit(?:\s+(?:my\s+)?application)?\s*$", re.I)
+SUBMIT_FALLBACK_NAME = re.compile(r"^\s*(?:apply(?:\s+now)?|send(?:\s+(?:my\s+)?application)?|enviar(?:\s+postulaci[oó]n)?|postular(?:me)?|"
+                                  r"candidater|postuler|bewerbung absenden|absenden)\s*$", re.I)
 CONFIRMED = re.compile(r"thank you for (?:applying|your application|submitting)|application (?:has been |was )?(?:successfully )?(?:submitted|received)|"
-                       r"application success|successfully submitted|we(?:'|\u2019)?ve received your application", re.I)
+                       r"application success|successfully submitted|we(?:'|\u2019)?ve received your application|"
+                       r"you have successfully applied|successfully applied to", re.I)
 REJECTED = re.compile(r"this field is required|please (?:fix|correct|complete)|is required|invalid|missing entry for required field"
                       r"|your form needs corrections", re.I)
 
@@ -1047,7 +1169,13 @@ def accept_cookies(page: Any) -> Optional[str]:
 
 
 def _click_submit(page: Any) -> None:
-    page.get_by_role("button", name=SUBMIT_NAME).click()
+    """The form's own submit button: "Submit" first; else a submit-type button named like Apply or Send (Rippling says "Apply")."""
+    exact = page.get_by_role("button", name=SUBMIT_NAME)
+    count = getattr(exact, "count", None)
+    if count is None or count():
+        getattr(exact, "first", exact).click()
+        return
+    page.locator("button[type=submit], input[type=submit]").filter(has_text=SUBMIT_FALLBACK_NAME).first.click()
 
 
 def submission_outcome(page: Any) -> str:
@@ -1281,6 +1409,11 @@ def run_apply(
                     break
                 page.wait_for_timeout(1000)
                 fields = page.evaluate(COLLECT_FIELDS_JS)
+            if not form_recognised(fields) and posting_closed(getattr(page, "url", ""), _page_text(page)):
+                logger.warning(f"Job {job_id}: the posting is closed ({getattr(page, 'url', '')}); marked CLOSED, nothing to send.")
+                update_job_status(conn, job_id, STATUS_CLOSED, rejection_reason="posting closed on the ATS")
+                conn.commit()
+                return "closed"
             schema_line = ""
             try:  # ATS-specific rules: the form as the ATS API describes it corrects what the page reading missed
                 from tools.form_schema import fetch_form, merge_schema
@@ -1291,8 +1424,8 @@ def run_apply(
                                    + (f"; not shown on the page: {'; '.join(l[:40] for l in merged['not_on_page'][:4])}" if merged["not_on_page"] else ""))
             except Exception as exc:
                 logger.warning(f"Form schema not read ({type(exc).__name__}: {str(exc)[:120]}); using the page alone")
-            from tools.answer_bank import form_language, load_job_answers
-            job_answers = load_job_answers(Path(app["cv_path"]).parent)
+            from tools.answer_bank import form_language, load_company_answers, load_job_answers
+            job_answers = load_job_answers(Path(app["cv_path"]).parent) + load_company_answers(Path(app["cv_path"]).parent)
             drafted_letter = any((a.note or "").startswith("motivation") for a in job_answers)  # the letter carries the model's paragraph
             lang = form_language([short_label(f.get("descriptor") or "") for f in fields])
             job_answers = [a for a in job_answers if not (a.note or "").endswith(":en") or lang == "en"]  # drafted in English at prepare time
@@ -1321,9 +1454,11 @@ def run_apply(
             fills = [f for f in fills if f.get("done")]
             from tools import form_agent
             agent_line, agent_kept = "", []
-            agent_mode = form_agent.mode(agent)
+            agent_mode = form_agent.mode(agent) if (agent or page_factory is open_browser_page) else "off"
             if form_agent.should_run(agent_mode, form_recognised(fields), required_missing(fields, fills), left):
-                proposal = form_agent.propose(fields, [f["index"] for f in fills], profile, answers,
+                agent_fields = [f for f in fields if not SENSITIVE.search(f.get("descriptor") or "")
+                                and not RESIDENCE_LOCK.search(f.get("descriptor") or "")]
+                proposal = form_agent.propose(agent_fields, [f["index"] for f in fills], profile, answers,
                                               {"company": app["company_name"], "title": app["title"]})
                 if proposal["fills"]:
                     apply_fills(page, proposal["fills"])
@@ -1333,8 +1468,11 @@ def run_apply(
                     left = [l for l in left if l not in kept_labels]
                     fills += agent_kept
                     filled += len(agent_kept)
+                _keep_agent_answers(Path(app["cv_path"]).parent, agent_kept)
+                backed = sum(1 for f in agent_kept if f.get("grounded"))
                 agent_line = (f"  AGENT:    {proposal['backend']} filled {len(agent_kept)} of {proposal['asked']} field(s) it was given; "
-                              "REVIEW them before sending" if not proposal["error"] else f"  AGENT:    not available ({proposal['error'][:100]})")
+                              f"{backed} backed by profile facts" + ("" if backed == len(agent_kept) else ", REVIEW the rest before sending")
+                              if not proposal["error"] else f"  AGENT:    not available ({proposal['error'][:100]})")
             _save_form_values(Path(app["cv_path"]).parent, fills, left)
             _start_recorder(page)
             tool_indexes = [f["index"] for f in fills]
@@ -1369,8 +1507,10 @@ def run_apply(
             blockers = submission_gates(app["company_name"], confirm_company if submit else "(auto-submit off)", fields, fills, result, recognised, allow_model_fix)
             if stuck:
                 blockers.append("the form got stuck while filling")
-            if agent_kept:  # the agent never has permission to send: a person reviews what it wrote
-                blockers.append(f"an AI agent filled {len(agent_kept)} field(s); a person must review them before sending")
+            unverified = [f for f in agent_kept if not f.get("grounded")]
+            if unverified:
+                blockers.append(f"an AI agent filled {len(unverified)} field(s) no profile fact backs "
+                                f"({'; '.join((f.get('label') or '')[:40] for f in unverified[:4])}); a person must review them")
             if failed_uploads:
                 # The page may already hold another file (a saved or parsed résumé): sending it would not be the prepared document.
                 blockers.append("the prepared document was not attached (" + ", ".join(failed_uploads) + "); check which file the form holds")
@@ -1396,7 +1536,16 @@ def run_apply(
                 print("\n".join(summary))
                 logger.info(f"All gates passed for job {job_id}; submitting.")
                 watcher = SubmitWatcher().attach(page)
-                _click_submit(page)
+                try:
+                    _click_submit(page)
+                except Exception as exc:
+                    page.wait_for_timeout(3000)
+                    if submission_outcome(page) != "confirmed":
+                        mark_needs_human(conn, job_id, f"Submit button could not be clicked ({str(exc).splitlines()[0][:80]}); "
+                                                       "it stays disabled until the form accepts every field or a CAPTCHA is solved")
+                        conn.commit()
+                        logger.warning(f"Job {job_id}: the Submit button could not be clicked; nothing was sent. Queued for you.")
+                        return "pending"
                 outcome = "unknown"
                 for _ in range(40):  # Ashby verifies its invisible CAPTCHA before showing the result; this can take 30 s or more
                     page.wait_for_timeout(1500)
@@ -1618,6 +1767,20 @@ def _save_submit_result(app: Any, outcome: str, server: Optional[Tuple[int, str,
         (Path(app["cv_path"]).parent / "submit_result.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
     except OSError:
         pass
+
+
+def _keep_agent_answers(folder: Path, fills: List[Dict[str, Any]]) -> None:
+    """Grounded agent answers go into the application's answers.yaml, so a reopened form, and the company's other forms
+    (answer_bank.load_company_answers), reuse them without asking the model again."""
+    try:
+        from tools.answer_bank import learned_pattern
+        from tools.tailor import save_job_answer
+        for f in fills:
+            pattern = learned_pattern(f.get("label") or "")
+            if f.get("grounded") and pattern:
+                save_job_answer(folder, pattern, f.get("label_value") or f.get("value", ""), f"agent: {pattern}"[:160])
+    except Exception as exc:
+        logger.warning(f"Agent answers not saved: {exc}")
 
 
 def _save_form_values(folder: Path, fills: List[Dict[str, Any]], left: List[str]) -> None:

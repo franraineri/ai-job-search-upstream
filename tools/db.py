@@ -428,8 +428,30 @@ def _migration_5_application_registry(conn: sqlite3.Connection) -> None:
             )
 
 
+def _migration_7_checkpoints(conn: sqlite3.Connection) -> None:
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS checkpoint_runs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, pipeline TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'running',
+            started_at TEXT NOT NULL, finished_at TEXT, notes TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_checkpoint_runs_pipeline ON checkpoint_runs(pipeline, status);
+        CREATE TABLE IF NOT EXISTS checkpoint_steps (
+            run_id INTEGER NOT NULL REFERENCES checkpoint_runs(id), name TEXT NOT NULL, input_hash TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL, output TEXT, error TEXT, started_at TEXT, finished_at TEXT,
+            PRIMARY KEY (run_id, name, input_hash)
+        );
+        CREATE TABLE IF NOT EXISTS artifacts (
+            kind TEXT NOT NULL, key TEXT NOT NULL, version TEXT NOT NULL DEFAULT '1', value TEXT NOT NULL,
+            created_at TEXT NOT NULL, expires_at TEXT, PRIMARY KEY (kind, key, version)
+        );
+        """
+    )
+
+
 MIGRATIONS = [(1, _migration_1_evaluation_columns), (2, _migration_2_job_tracking), (3, _migration_3_llm_and_runs),
-              (4, _migration_4_llm_call_steps), (5, _migration_5_application_registry), (6, _migration_6_posting_refs)]
+              (4, _migration_4_llm_call_steps), (5, _migration_5_application_registry), (6, _migration_6_posting_refs),
+              (7, _migration_7_checkpoints)]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 
@@ -447,6 +469,71 @@ def init_db(db_path: Optional[Path | str] = None) -> None:
                 migrate(conn)
                 conn.execute(f"PRAGMA user_version = {version}")
                 conn.commit()
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def checkpoint_open_run(conn: sqlite3.Connection, pipeline: str, max_age_hours: float = 12.0, fresh: bool = False) -> Tuple[int, bool]:
+    """The latest unfinished run of `pipeline` started within `max_age_hours` (resumed), or a new one. Returns (run_id, resumed)."""
+    if not fresh:
+        cutoff = (datetime.now(timezone.utc) - timedelta(hours=max_age_hours)).isoformat(timespec="seconds")
+        row = conn.execute("SELECT id FROM checkpoint_runs WHERE pipeline = ? AND status = 'running' AND started_at >= ? "
+                           "ORDER BY id DESC LIMIT 1", (pipeline, cutoff)).fetchone()
+        if row:
+            return int(row["id"]), True
+    conn.execute("UPDATE checkpoint_runs SET status = 'abandoned', finished_at = ? WHERE pipeline = ? AND status = 'running'",
+                 (_now_iso(), pipeline))
+    cur = conn.execute("INSERT INTO checkpoint_runs (pipeline, status, started_at) VALUES (?, 'running', ?)", (pipeline, _now_iso()))
+    return int(cur.lastrowid), False
+
+
+def checkpoint_finish_run(conn: sqlite3.Connection, run_id: int, status: str = "done", notes: Optional[str] = None) -> None:
+    conn.execute("UPDATE checkpoint_runs SET status = ?, finished_at = ?, notes = COALESCE(?, notes) WHERE id = ?",
+                 (status, _now_iso(), notes, run_id))
+
+
+def checkpoint_get_step(conn: sqlite3.Connection, run_id: int, name: str, input_hash: str = "") -> Optional[sqlite3.Row]:
+    return conn.execute("SELECT * FROM checkpoint_steps WHERE run_id = ? AND name = ? AND input_hash = ?",
+                        (run_id, name, input_hash)).fetchone()
+
+
+def checkpoint_save_step(conn: sqlite3.Connection, run_id: int, name: str, status: str, input_hash: str = "",
+                         output: Optional[str] = None, error: Optional[str] = None, started_at: Optional[str] = None) -> None:
+    conn.execute(
+        "INSERT INTO checkpoint_steps (run_id, name, input_hash, status, output, error, started_at, finished_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(run_id, name, input_hash) DO UPDATE SET status = excluded.status, "
+        "output = excluded.output, error = excluded.error, started_at = COALESCE(checkpoint_steps.started_at, excluded.started_at), "
+        "finished_at = excluded.finished_at",
+        (run_id, name, input_hash, status, output, error, started_at or _now_iso(), _now_iso() if status != "running" else None),
+    )
+
+
+def checkpoint_runs(conn: sqlite3.Connection, pipeline: Optional[str] = None, limit: int = 5) -> List[Dict[str, Any]]:
+    rows = conn.execute("SELECT * FROM checkpoint_runs " + ("WHERE pipeline = ? " if pipeline else "") + "ORDER BY id DESC LIMIT ?",
+                        ((pipeline, limit) if pipeline else (limit,))).fetchall()
+    out = []
+    for r in rows:
+        steps = conn.execute("SELECT name, input_hash, status, finished_at, error FROM checkpoint_steps WHERE run_id = ? "
+                             "ORDER BY started_at", (r["id"],)).fetchall()
+        out.append({**dict(r), "steps": [dict(s) for s in steps]})
+    return out
+
+
+def artifact_get(conn: sqlite3.Connection, kind: str, key: str, version: str = "1") -> Optional[str]:
+    """A stored result reusable across runs and modules (None when missing or expired)."""
+    row = conn.execute("SELECT value, expires_at FROM artifacts WHERE kind = ? AND key = ? AND version = ?", (kind, key, version)).fetchone()
+    if row is None or (row["expires_at"] and row["expires_at"] < _now_iso()):
+        return None
+    return row["value"]
+
+
+def artifact_put(conn: sqlite3.Connection, kind: str, key: str, value: str, version: str = "1", ttl_days: Optional[float] = None) -> None:
+    expires = (datetime.now(timezone.utc) + timedelta(days=ttl_days)).isoformat(timespec="seconds") if ttl_days else None
+    conn.execute("INSERT INTO artifacts (kind, key, version, value, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?) "
+                 "ON CONFLICT(kind, key, version) DO UPDATE SET value = excluded.value, created_at = excluded.created_at, "
+                 "expires_at = excluded.expires_at", (kind, key, version, value, _now_iso(), expires))
 
 
 def flagged_verdict(findings: Dict[str, Any]) -> Optional[str]:

@@ -206,6 +206,10 @@ def deterministic_checks(
             problems.append(f"The letter is {score:.0%} the same as the one for {name}; recruiters notice recycled letters.")
     if answers is not None:
         allowed = set(answers.values())
+        for key in ("start_date_iso", "birth_date_iso"):
+            if answers.get(key):
+                year, month, day = answers[key].split("-")
+                allowed |= {year, year[2:], month, day}
         for fill in fills:
             if fill.get("kind") in ("file", "consent", "tick") or fill.get("key") in ("answer", "tick"):
                 continue  # files are the tailored documents; bank answers and ticks passed their own provenance check
