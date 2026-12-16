@@ -92,9 +92,9 @@ def check_profile() -> Dict[str, str]:
     from tools.profile_manager import DEFAULT_PROFILE_FILE, profile_needs_setup
     if not DEFAULT_PROFILE_FILE.exists():
         return _result("profile", FAIL, "profile/master_profile.yaml missing",
-                       "cp profile/master_profile.example.yaml profile/master_profile.yaml and edit it")
+                       "python -m tools setup --cv your_cv.pdf  (or copy profile/master_profile.example.yaml to profile/master_profile.yaml and edit it)")
     if profile_needs_setup():
-        return _result("profile", FAIL, "profile still has the placeholder name", "Edit identity.name and the rest of profile/master_profile.yaml.")
+        return _result("profile", FAIL, "profile still has the placeholder name", "python -m tools setup --cv your_cv.pdf --force, or edit identity.name and the rest of profile/master_profile.yaml.")
     return _result("profile", OK, str(DEFAULT_PROFILE_FILE.relative_to(ROOT_DIR)))
 
 

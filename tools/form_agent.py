@@ -235,11 +235,11 @@ def to_fills(plan: AgentPlan, candidates: List[Dict[str, Any]]) -> List[Dict[str
     return fills
 
 
-def make_agent_client(chosen: Backend) -> Any:
+def make_agent_client(chosen: Backend, timeout: Optional[float] = None) -> Any:
     import instructor
     from openai import OpenAI
     client = OpenAI(api_key=chosen.api_key, base_url=chosen.base_url,
-                    timeout=settings().llm_timeout, max_retries=1)
+                    timeout=timeout or settings().llm_timeout, max_retries=1)
     local = bool(chosen.base_url and re.search(r"//(?:127\.0\.0\.1|localhost)[:/]", chosen.base_url))
     return instructor.from_openai(client, mode=instructor.Mode.JSON) if local else instructor.from_openai(client)
 

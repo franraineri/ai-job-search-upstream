@@ -2,6 +2,8 @@
 
 You are running the onboarding setup for the AI Job Search framework. Your goal is to collect the user's professional information and populate all profile files so the `/apply` workflow works out of the box.
 
+> **The pipeline reads one file: `profile/master_profile.yaml`.** The markdown profile files written in Step 3 are for the slash commands only. If the user has a CV PDF, run `python -m tools setup --cv <pdf>` (it reads the CV with the local model, writes `profile/master_profile.yaml` and applies a role preset; `--dry-run` shows the result first). Otherwise, after Step 3, copy `profile/master_profile.example.yaml` to `profile/master_profile.yaml` and fill identity, experience, education and skills from the answers. Never leave the example text in place: the pipeline refuses to tailor until it is replaced.
+
 There are three paths into setup. Step 0 picks the right one; all three converge on Step 3 (file generation) and Step 4 (confirmation).
 
 ---

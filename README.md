@@ -152,12 +152,12 @@ claude
 
 #### Without an agent: three commands
 
-Your profile lives in one file, `profile/master_profile.yaml`. It is git-ignored, and so are your `documents/` folders, the database and `.env`.
+Your profile lives in one file, `profile/master_profile.yaml`. `setup` fills it from your CV: it needs [Ollama](https://ollama.com) with `qwen2.5:7b-instruct` (`tools/local_llm.sh start`), takes a few minutes on a laptop, and drops anything the CV text does not back. Without a local model, add `--backend remote` (needs `OPENAI_API_KEY`) or copy `profile/master_profile.example.yaml` to `profile/master_profile.yaml` and edit it by hand; the example text blocks tailoring until you replace it. It is git-ignored, and so are your `documents/` folders, the database and `.env`.
 
 ```bash
-cp profile/master_profile.example.yaml profile/master_profile.yaml   # 1. fill in identity, experience, skills (the example text blocks tailoring until you replace it)
-python -m tools preset apply qa-testing                              # 2. your role: search terms, companies, scoring keywords
-python -m tools run                                                  # 3. ingest, rank, digest; then `python -m tools next`
+python -m tools setup --cv documents/cv/my_cv.pdf --role qa-testing   # 1. reads your CV with a local model, writes the profile, applies the role
+python -m tools doctor                                                    # 2. checks tools, profile and keys; prints the fix for anything missing
+python -m tools run                                                       # 3. ingest, rank, digest; then `python -m tools next`
 ```
 
 `python -m tools doctor` checks the setup and prints the fix for anything missing. `python -m tools selftest` runs the whole flow on three synthetic people (QA, backend, data) with no network and no model. Install the commit guard once with `pre-commit install`: `tools/privacy_scan.py` then refuses a commit that stages a LinkedIn export, a profile backup or any file containing your name, email or phone.

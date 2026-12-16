@@ -43,6 +43,7 @@ COMMANDS: Dict[str, Tuple[str, List[str], str]] = {
     "failures": ("tools.failures", [], "Failures recorded by runs: list, show, retry, resolve."),
     "checkpoint": ("tools.checkpoint", [], "Resumable runs: begin, step, done, finish, status."),
     "report": ("tools.html_report", [], "HTML dashboard of the search."),
+    "setup": ("tools.setup", [], "First-time setup: read your CV with the local model, write the profile, pick a role."),
     "selftest": ("tools.selftest", [], "End-to-end check with synthetic people (no network, no model)."),
     "eval": ("tools.eval_ranker", [], "Score the ranker against labelled jobs."),
 }
