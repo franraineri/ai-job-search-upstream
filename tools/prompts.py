@@ -7,8 +7,9 @@ from pathlib import Path
 from typing import Any, Dict
 
 from tools.config_loader import load_layered
+from tools.paths import PROMPTS_FILE
 
-PROMPTS_PATH = Path(__file__).resolve().parent.parent / "config" / "prompts.yaml"
+PROMPTS_PATH = PROMPTS_FILE
 
 
 @lru_cache(maxsize=4)

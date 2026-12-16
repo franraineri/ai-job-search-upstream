@@ -18,9 +18,9 @@ class FakeLang:
 
 class FakeIdentity:
     def __init__(self):
-        self.name = "Ada Example"; self.email = "franco@example.com"
-        self.location = "Rosario, Argentina"; self.linkedin = "https://linkedin.com/in/ada-example"
-        self.github = "https://github.com/franco"; self.portfolio = None
+        self.name = "Ada Example"; self.email = "ada@example.org"
+        self.location = "Springfield, Argentina"; self.timezone = "America/Argentina/Buenos_Aires"; self.linkedin = "https://linkedin.com/in/ada"
+        self.github = "https://github.com/ada"; self.portfolio = None
         self.languages = [FakeLang("English", "B2"), FakeLang("Spanish", "Native")]
 
 
@@ -40,9 +40,9 @@ class FakeProfile:
         self.answer_bank = FakeAnswerBank()
         # 4.5 years of Angular (2022-03 to now), 7 months Python (2021-07 to 2022-02)
         self.experience = [
-            FakeExp("Acme Corp", "Senior Web UI Developer", "2022-03", "Present",
+            FakeExp("Globant", "Senior Web UI Developer", "2022-03", "Present",
                     ["Angular", "TypeScript", "Node.js", "REST APIs", "CI/CD", "Git"], is_current=True),
-            FakeExp("AdExample", "Deep Learning Models Developer", "2021-07", "2022-02",
+            FakeExp("adCuality", "Deep Learning Models Developer", "2021-07", "2022-02",
                     ["Python", "TensorFlow"]),
             FakeExp("School", "Full Stack Teacher", "2023-02", "2023-12",
                     ["React", "Vue.js"]),  # excluded: teacher role
@@ -53,7 +53,7 @@ class FakeProfile:
 
 class ExtractQuestionsTest(unittest.TestCase):
     NORTAL_BODY = """Nearsure Logo
-Hi Ada!
+Hi Franco!
 My name is Tamara. I hope you're having a great day!
 We received your application and after reviewing your experience and skills, I believe you could be a great fit for our team.
 Can you please confirm, how many years of experience you have working with each of the following requirements:
@@ -112,7 +112,7 @@ class SkillYearsTest(unittest.TestCase):
         self.assertGreaterEqual(skill_years(self.p, "full-stack"), 4)
 
     def test_python_uses_all_non_teacher_jobs(self):
-        # Acme Corp has Node.js (python alias chain) + AdExample has Python directly
+        # Globant has Node.js (python alias chain) + adCuality has Python directly
         months = skill_months(self.p, "python")
         self.assertGreater(months, 0)
 
@@ -149,11 +149,11 @@ class AnswerQuestionTest(unittest.TestCase):
 
     def test_availability_contains_timezone(self):
         ans = answer_question(self.p, "Email and availability to meet (send me a few options in your local timezone):")
-        self.assertIn("UTC-3", ans)
-        self.assertIn("Rosario", ans)
+        self.assertIn("America/Argentina/Buenos_Aires", ans)
+        self.assertIn("Springfield", ans)
 
     def test_email(self):
-        self.assertEqual(answer_question(self.p, "Your email address?"), "franco@example.com")
+        self.assertEqual(answer_question(self.p, "Your email address?"), "ada@example.org")
 
     def test_linkedin(self):
         self.assertIn("linkedin.com", answer_question(self.p, "LinkedIn profile URL"))

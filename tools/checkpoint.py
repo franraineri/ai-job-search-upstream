@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import shlex
 import subprocess
 import sys
 from contextlib import contextmanager
@@ -37,6 +38,9 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from tools import db  # noqa: E402
+from tools.logger import get_logger  # noqa: E402
+
+logger = get_logger("checkpoint")
 
 DONE, FAILED, RUNNING = "done", "failed", "running"
 _READY: set = set()
@@ -70,7 +74,7 @@ class Run:
     @classmethod
     def attach(cls, run_id: int, db_path: Optional[Path] = None) -> "Run":
         with db.get_db(db_path) as conn:
-            row = conn.execute("SELECT pipeline FROM checkpoint_runs WHERE id = ?", (run_id,)).fetchone()
+            row = db.checkpoint_get_run(conn, run_id)
         if row is None:
             raise ValueError(f"no checkpoint run {run_id}")
         return cls(run_id, row["pipeline"], True, db_path)
@@ -92,10 +96,33 @@ class Run:
             row = db.checkpoint_get_step(conn, self.id, name, input_hash(inputs))
         return row is not None and row["status"] == DONE
 
-    def mark(self, name: str, status: str, output: Any = None, inputs: Any = None, error: Optional[str] = None) -> None:
+    def mark(self, name: str, status: str, output: Any = None, inputs: Any = None, error: Optional[str] = None, retry: str = "") -> None:
         with db.get_db(self.db_path) as conn:
             db.checkpoint_save_step(conn, self.id, name, status, input_hash(inputs),
                                     None if output is None else json.dumps(output, default=str), error)
+        if status == FAILED:
+            self._record_failure(name, error or "failed", retry)
+        elif status == DONE:
+            self._resolve_failure(name)
+
+    def _failure_step(self, name: str) -> str:
+        return f"{self.pipeline}.{name.split(':', 1)[0]}"
+
+    def _record_failure(self, name: str, error: str, retry: str) -> None:
+        try:
+            from tools import failures
+            failures.record(self._failure_step(name), error, item=name, retry=retry, run_id=self.id)
+        except Exception as exc:
+            logger.debug(f"failure not recorded: {exc}")
+
+    def _resolve_failure(self, name: str) -> None:
+        try:
+            from tools import failures
+            for entry in failures.open_failures():
+                if entry.get("step") == self._failure_step(name) and entry.get("item") == name:
+                    failures.resolve(entry["id"], note=f"step done in checkpoint run #{self.id}")
+        except Exception as exc:
+            logger.debug(f"failure not resolved: {exc}")
 
     def step(self, name: str, fn: Callable[[], Any], inputs: Any = None) -> Any:
         """Run `fn` once per run (per distinct `inputs`); a resumed run returns the saved output. The output must be JSON-able."""
@@ -184,7 +211,7 @@ def _cli_step(run: Run, name: str, command: List[str], capture: bool, inputs: Op
         sys.stdout.write(out)
     status = DONE if proc.returncode == 0 else FAILED
     run.mark(name, status, {"exit": proc.returncode, "stdout": out[-200_000:]}, inputs=inputs,
-             error=None if status == DONE else f"exit {proc.returncode}")
+             error=None if status == DONE else f"exit {proc.returncode}: {shlex.join(command)[:200]}", retry=shlex.join(command))
     return proc.returncode
 
 

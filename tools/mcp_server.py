@@ -13,7 +13,6 @@ Adding a tool: write a plain function returning JSON-able data and append it to 
 from __future__ import annotations
 
 import contextlib
-import os
 import sqlite3
 import sys
 from pathlib import Path
@@ -24,6 +23,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from tools.db import resolve_db_path
+from tools.settings import settings
 
 MAX_ROWS = 50
 JOB_COLUMNS = (
@@ -128,7 +128,7 @@ ACTION_TOOLS: Tuple[Callable[..., Any], ...] = (run_ingest, run_rank)
 
 
 def actions_enabled() -> bool:
-    return os.environ.get("AI_JOB_SEARCH_MCP_ACTIONS", "off").strip().lower() in {"on", "1", "true", "yes"}
+    return settings().mcp_actions
 
 
 def build_server(actions: Optional[bool] = None) -> Any:

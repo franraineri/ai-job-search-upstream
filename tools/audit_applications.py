@@ -26,6 +26,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from tools.answer_bank import unsupported, unsupported_claims, vocabulary
 from tools.db import get_db
+from tools.paths import REPORTS_DIR
 from tools.preferences import regions_in
 from tools.profile_manager import load_profile
 from tools.verify_pdf import extract_text_layer
@@ -115,7 +116,7 @@ def main() -> int:
         lines += [f"- Issue: {i}" for i in r["issues"]]
         lines += ["", "| Field | Sent |", "|---|---|"] + [f"| {k[:70]} | {v[:120].replace('|', '/')} |" for k, v in r["sent"].items()]
         lines += ["", f"Left empty: {', '.join(r.get('left') or []) or 'nothing'}", ""]
-    out = ROOT_DIR / "reports" / f"application-audit-{datetime.now().strftime('%Y%m%d-%H%M%S')}.md"
+    out = REPORTS_DIR / f"application-audit-{datetime.now().strftime('%Y%m%d-%H%M%S')}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines), encoding="utf-8")
     print(f"Report: {out}")

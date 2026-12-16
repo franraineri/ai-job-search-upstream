@@ -119,7 +119,7 @@ def render(d):
             ("Drafted", counts.get("Drafted", 0), "drafted"),
             ("Past CV screen", d["progress_rate"], ""), ("Rejection rate", d["rejection_rate"], "")]
     kpi_html = "".join(
-        f"<div class='kpi'><span class='kpi-label'>"
+        "<div class='kpi'><span class='kpi-label'>"
         + (f"<span class='sw' style='background:var(--st-{k})'></span>" if k else "")
         + f"{E(label)}</span><span class='kpi-value num'>{E(v)}</span></div>"
         for label, v, k in kpis)

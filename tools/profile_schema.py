@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timezone
-from typing import Dict, List, Literal, Optional
+from typing import Dict, List, Literal, Optional, Tuple
 from pydantic import BaseModel, Field
 
 
@@ -35,6 +35,14 @@ class EducationEntry(BaseModel):
     thesis: Optional[str] = None
     key_topics: List[str] = Field(default_factory=list)
     completed: Optional[bool] = Field(None, description="False for a degree still in progress; None means decide from the period dates")
+    expected_end: Optional[str] = Field(None, description="Expected completion date of a degree in progress, e.g. '2027-03'")
+
+
+class ExperiencePhase(BaseModel):
+    """A stretch of one job shown as its own CV entry (the same employer, a different project or account)."""
+    label: str
+    period: str
+    achievements: List[str] = Field(default_factory=list)
 
 
 class WorkExperienceEntry(BaseModel):
@@ -44,7 +52,9 @@ class WorkExperienceEntry(BaseModel):
     start_date: str = Field(..., description="e.g., '2023-01' or 'Jan 2023'")
     end_date: Optional[str] = Field(None, description="'Present' if current")
     is_current: bool = False
+    part_time: bool = False
     achievements: List[str] = Field(default_factory=list, description="Action-oriented bullet points")
+    phases: List[ExperiencePhase] = Field(default_factory=list, description="Optional: CV entries replacing `achievements` on the CV only")
     skills_used: List[str] = Field(default_factory=list, description="Technologies applied")
     letter_line: Optional[str] = Field(None, description="One first-person sentence you approved for cover letters")
     star_examples: List[STARExample] = Field(default_factory=list)
@@ -198,6 +208,11 @@ class CareerPreferences(BaseModel):
     salary_floor_usd: Optional[float] = None
     salary_floor_period: Literal["hour", "month", "year"] = Field("month", description="Period of salary_floor_usd")
     relocation: bool = Field(False, description="Willing to relocate for an on-site role")
+    relocation_min_monthly: Optional[float] = Field(
+        None, description="With relocation on: a role abroad whose posted pay tops out under this monthly amount (USD or EUR, "
+                          "taken as equal) is vetoed; a posting that states no pay is accepted")
+    relocation_excluded_countries: List[str] = Field(
+        default_factory=list, description="With relocation on: countries the candidate will still not move to (strict rules apply)")
     company_cooldown_days: int = Field(30, ge=0, description="Days after an application before another role at the same company; 0 allows several at once")
     accept_country_locked_remote: bool = Field(
         False, description="Treat remote postings tied to one country (e.g. 'Remote, Peru') like any remote posting")
@@ -207,11 +222,22 @@ class CareerPreferences(BaseModel):
     deal_breakers: List[str] = Field(default_factory=list)
     preferred_locations: List[str] = Field(default_factory=list)
     shortlist_threshold: float = Field(7.5, ge=0.0, le=10.0, description="Minimum overall score to shortlist")
+    heuristic_shortlist_threshold: float = Field(
+        5.0, ge=0.0, le=10.0, description="Minimum score to shortlist when the keyword heuristic scored the job (no model)")
     work_authorization: WorkAuthorization = Field(default_factory=WorkAuthorization)
     employment: EmploymentPreferences = Field(default_factory=EmploymentPreferences)
     seniority: SeniorityPreferences = Field(default_factory=SeniorityPreferences)
     rules: ScreeningRules = Field(default_factory=ScreeningRules)
     scoring: ScoringPreferences = Field(default_factory=ScoringPreferences)
+
+    def cutoff_for(self, source: Optional[str]) -> float:
+        return self.heuristic_shortlist_threshold if source == "heuristic" else self.shortlist_threshold
+
+    def lowest_cutoff(self) -> float:
+        return min(self.shortlist_threshold, self.heuristic_shortlist_threshold)
+
+
+TEMPLATE_TEXT = re.compile(r"^Your (?:Company|Project|degree|university|Name|City)\b|One sentence on what it does|you@example\.com", re.IGNORECASE)
 
 
 class ConsistencyReport(BaseModel):
@@ -236,6 +262,8 @@ class CandidateIdentity(BaseModel):
     linkedin: Optional[str] = None
     github: Optional[str] = None
     portfolio: Optional[str] = None
+    availability: Optional[str] = Field(None, description="Shown in the CV header, e.g. 'Remote, UTC-3'")
+    timezone: Optional[str] = Field(None, description="IANA name, e.g. 'America/Argentina/Buenos_Aires'; used for calendars and scheduling answers")
     languages: List[LanguageSkill] = Field(default_factory=list)
 
 
@@ -299,6 +327,14 @@ class MasterProfile(BaseModel):
         description="Keywords and competencies learned from target job market analysis"
     )
 
+    def _template_texts(self) -> List[Tuple[str, str]]:
+        found = [("Summary", self.summary)]
+        found += [(f"Experience '{e.company}'", f"{e.company} {e.role}") for e in self.experience]
+        found += [(f"Experience '{e.company}'", a) for e in self.experience for a in e.achievements]
+        found += [(f"Education '{e.institution}'", f"{e.degree} {e.institution}") for e in self.education]
+        found += [(f"Project '{p.name}'", f"{p.name} {p.description}") for p in self.projects]
+        return found
+
     def audit_consistency(self) -> ConsistencyReport:
         """Run deep consistency, chronological, and evidence integrity checks."""
         warnings: List[str] = []
@@ -313,6 +349,9 @@ class MasterProfile(BaseModel):
             errors.append("Valid contact email is missing.")
         if not self.identity.languages:
             warnings.append("No languages declared. Language Gate may reject postings.")
+        for where, text in self._template_texts():
+            if TEMPLATE_TEXT.search(text):
+                errors.append(f"{where} still has the example text '{text[:40]}'. Replace or remove it before tailoring.")
 
         # 2. Evidence validation (anti-hallucination rule)
         # Collect all text from experiences and projects

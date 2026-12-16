@@ -62,7 +62,7 @@ def load_cases(path: Path) -> List[Dict[str, Any]]:
 
 def run(labels: Path, use_llm: bool, repeat: int, db_path: Optional[Path], min_accuracy: float) -> int:
     prompts, prefs, candidate = load_config()
-    threshold = prefs.shortlist_threshold
+    threshold = prefs.shortlist_threshold if use_llm else prefs.heuristic_shortlist_threshold
     source = resolve_db_path(db_path)
     scratch = Path(tempfile.mkdtemp(prefix="eval_ranker_")) / "scratch.db"
     shutil.copy(source, scratch)

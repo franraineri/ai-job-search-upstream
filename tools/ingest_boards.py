@@ -37,7 +37,8 @@ from tools.posting_guard import guard
 
 logger = get_logger("ingest_boards")
 
-CONFIG_PATH = ROOT_DIR / "config" / "portals.yaml"
+from tools.paths import PORTALS_FILE
+CONFIG_PATH = PORTALS_FILE
 HEADERS = {"User-Agent": BROWSER_UA, "Accept": "application/json"}
 TIMEOUT = 20
 Posting = Dict[str, Any]

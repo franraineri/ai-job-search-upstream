@@ -19,7 +19,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import os
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -30,10 +29,12 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from tools.logger import get_logger
+from tools.settings import settings
 
 logger = get_logger("classifier")
 
-MODEL_PATH = ROOT_DIR / "reports" / "classifier.json"
+from tools.paths import REPORTS_DIR
+MODEL_PATH = REPORTS_DIR / "classifier.json"
 MIN_POSITIVES = 15
 FOLDS = 5
 TARGET_PRECISION = 0.90
@@ -42,7 +43,7 @@ LO_MARGIN = 0.02
 
 
 def enabled() -> bool:
-    return os.environ.get("AI_JOB_SEARCH_CLASSIFIER", "off").strip().lower() in {"on", "1", "true", "yes"}
+    return settings().classifier
 
 
 def _np() -> Any:

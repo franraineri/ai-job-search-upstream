@@ -22,7 +22,6 @@ import argparse
 import imaplib
 import re
 import sys
-import textwrap
 from datetime import date, datetime, timezone
 from email.message import EmailMessage
 from email.utils import format_datetime, make_msgid
@@ -35,9 +34,9 @@ if str(ROOT_DIR) not in sys.path:
 
 from tools.db import get_db, init_db
 from tools.profile_manager import load_profile
-from tools.gmail_inbox import (ACK, ASSESSMENT, INTERVIEW, OTHER, REJECTION, REQUEST,
-                                GmailError, Inbox, classify, company_patterns,
-                                match_company, scan)
+from tools.gmail_inbox import (ASSESSMENT, INTERVIEW, REQUEST,
+                                GmailError, Inbox, company_patterns,
+                                scan)
 
 
 # ---------------------------------------------------------------------------
@@ -174,7 +173,6 @@ def skill_months(profile, keyword: str) -> int:
         "frontend": ["angular", "react", "vue", "typescript", "javascript", "html", "css", "next.js"],
         "vue": ["vue.js", "vue"],
         "vue.js": ["vue.js", "vue"],
-        "vue.js": ["vue.js", "vue"],
         "react": ["react", "next.js"],
         "python": ["python", "fastapi", "django", "keras", "tensorflow"],
         "fastapi": ["fastapi", "python", "rest api"],
@@ -293,8 +291,9 @@ def answer_question(profile, question: str) -> str:
 
     # Availability / timezone
     if re.search(r"availability|available|time[sz]one|schedule|horario|disponib", q, re.I):
-        loc = profile.identity.location or "Argentina"
-        return f"I am available on weekdays. I am based in {loc} (UTC-3). I can share specific time slots once we confirm interest."
+        loc = profile.identity.location
+        zone = f" ({profile.identity.timezone})" if profile.identity.timezone else ""
+        return f"I am available on weekdays. I am based in {loc}{zone}. I can share specific time slots once we confirm interest."
 
     # Email
     if re.search(r"\bemail\b(?:.*address|.*contact)?", q, re.I) and "experience" not in q.casefold():

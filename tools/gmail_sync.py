@@ -34,7 +34,7 @@ import sys
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Dict, List, Optional, Tuple
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
@@ -42,15 +42,16 @@ if str(ROOT_DIR) not in sys.path:
 
 from tools.db import (APPLICATION_STAGES, UNSENT_STAGES, confirm_from_evidence, get_db, init_db,
                       record_application_event)
-from tools.gmail_inbox import (ACK, ASSESSMENT, INTERVIEW, OTHER, REJECTION,
+from tools.gmail_inbox import (ACK, ASSESSMENT, INTERVIEW, REJECTION,
                                 REQUEST, GmailError, Inbox, Message,
                                 classify, company_patterns, match_application,
-                                match_company, scan)
+                                scan)
 from tools.logger import get_logger, safe_print
 
 log = get_logger("gmail_sync")
 
-STATE_PATH = ROOT_DIR / "gmail_sync" / "state.json"
+from tools.paths import GMAIL_SYNC_DIR
+STATE_PATH = GMAIL_SYNC_DIR / "state.json"
 
 # DB stage that each email kind maps to.
 _KIND_TO_STAGE: Dict[str, str] = {
@@ -311,7 +312,6 @@ def run_sync(
                     apps_for_event = named_apps if named_apps else matched_apps[:1]
 
                     for app in matched_apps:
-                        state_key_exists = state.seen(app["id"], msg.uid)
                         ms = state.get(app["id"], msg.uid) or MessageState(
                             kind=msg.kind,
                             subject=msg.subject,

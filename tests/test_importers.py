@@ -12,7 +12,7 @@ from tools.profile_schema import CandidateIdentity, CareerPreferences, MasterPro
 PROFILE_CSV = (
     "First Name,Last Name,Maiden Name,Address,Birth Date,Headline,Summary,Industry,Zip Code,Geo Location,"
     "Twitter Handles,Websites,Instant Messengers\n"
-    'Ada,Example,,,May 19,Quantum R&D,"Line one.\n\nLine two.",,,"Rosario, Argentina",,,\n'
+    'Ada,Example,,,May 19,Quantum R&D,"Line one.\n\nLine two.",,,"Springfield, Argentina",,,\n'
 )
 POSITIONS_CSV = (
     "Company Name,Title,Description,Location,Started On,Finished On\n"

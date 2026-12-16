@@ -68,6 +68,10 @@ python tools/applications.py stage --application-id 189 --stage REJECTED --notes
 
 # Verificar si ya postulaste a un puesto antes de aplicar
 python tools/applications.py check --job-id 456
+# Postular por el formulario abierto de una empresa (config/open_applications.yaml) y por Braintrust
+python -m tools form apply --company qBraid
+python -m tools braintrust list
+python -m tools braintrust backfill      # pasa lo enviado antes a la base (registro único)
 ```
 
 ---
@@ -138,6 +142,10 @@ python tools/tailor.py --job-id 456 --redo
 
 # Vista previa de qué se generaría
 python tools/tailor.py --dry-run --limit 3
+# Revisar el CV generado contra el aviso: qué cubre, qué falta en el perfil y qué preguntas responder
+python -m tools review --job-id 456
+# Un solo PDF con todos los certificados (documents/diplomas)
+python -m tools certs
 ```
 
 ---
@@ -203,8 +211,14 @@ python tools/agent_context.py --pretty
 # Ver el último run en detalle
 cat reports/last_run.json | python -m json.tool | head -60
 
-# Tests unitarios
+# Tests unitarios (rápido, en paralelo: python -m pytest tests -q -n 6)
 python -m unittest discover -s tests -t .
+# Corridas reanudables y fallas registradas
+python -m tools checkpoint status auto_quantum
+python -m tools failures
+# Dashboard HTML y evaluación del ranker
+python -m tools report
+python -m tools eval
 
 # Lint de skill frontmatter
 python tools/lint_skills.py

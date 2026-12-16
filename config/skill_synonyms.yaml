@@ -1,0 +1,74 @@
+synonyms:
+  Git: [version control, source control, github, gitlab, vcs]
+  Unit Testing: [testing, unit tests, automated testing]
+  REST APIs: [restful, restful api, rest api, api design, web api]
+  CI/CD: [continuous integration, continuous delivery, continuous deployment, deployment automation, deployment pipelines, ci cd]
+  SQL: [relational databases]
+  Node.js: [nodejs, node js]
+  Docker: [containers, containerization, containerisation]
+  mentoring: [mentor, mentored, mentors, mentorship]
+  JavaScript: [ecmascript, es6]
+  Angular: [angularjs]
+  React: [react.js, reactjs]
+catalog:
+  - Java
+  - Kotlin
+  - Scala
+  - Golang
+  - Rust
+  - C#
+  - PHP
+  - Ruby
+  - Swift
+  - Python
+  - JavaScript
+  - TypeScript
+  - Node.js
+  - React
+  - Angular
+  - Vue
+  - Spring
+  - Django
+  - GraphQL
+  - REST APIs
+  - gRPC
+  - SQL
+  - PostgreSQL
+  - MongoDB
+  - Redis
+  - Kafka
+  - database design
+  - microservices
+  - distributed systems
+  - system design
+  - software architecture
+  - scalability
+  - observability
+  - monitoring
+  - Datadog
+  - Grafana
+  - Prometheus
+  - AWS
+  - GCP
+  - Azure
+  - Kubernetes
+  - Terraform
+  - Docker
+  - CI/CD
+  - Harness
+  - incident management
+  - post mortems
+  - on-call
+  - Git
+  - code review
+  - unit testing
+  - Agile
+  - Scrum
+  - mentoring
+  - AI-assisted coding
+  - Cursor
+  - Copilot
+  - Claude Code
+  - mobile applications
+  - iOS
+  - Android

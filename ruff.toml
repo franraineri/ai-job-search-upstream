@@ -1,0 +1,15 @@
+target-version = "py310"
+
+[lint]
+select = ["E9", "F", "B006", "B008", "B904", "TID251"]
+
+[lint.flake8-tidy-imports.banned-api]
+"yaml.safe_load".msg = "Read YAML through tools.config_loader (read_yaml, load_layered or load_config)."
+"requests.get".msg = "External GETs go through tools.net.get_with_retry."
+
+[lint.per-file-ignores]
+"tools/config_loader.py" = ["TID251"]
+"tools/profile_manager.py" = ["TID251"]
+"tools/eval_ranker.py" = ["TID251"]
+"tools/lint_skills.py" = ["TID251"]
+"tools/net.py" = ["TID251"]

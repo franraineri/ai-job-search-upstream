@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,6 +24,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from tools.logger import get_logger
+from tools.settings import settings
 from tools.prefilter import Embedder, cosine
 
 logger = get_logger("bank_retrieval")
@@ -36,7 +36,7 @@ ENTRY_CHARS = 700
 
 
 def enabled() -> bool:
-    return os.environ.get("AI_JOB_SEARCH_BANK_RETRIEVAL", "off").strip().lower() in {"on", "1", "true", "yes"}
+    return settings().bank_retrieval
 
 
 def _env_float(name: str, default: float) -> float:

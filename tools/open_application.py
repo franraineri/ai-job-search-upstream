@@ -12,42 +12,17 @@ import json
 import re
 import sys
 import time
-import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+ROOT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT_DIR))
 from tools import db  # noqa: E402
+from tools.cdp import DEFAULT_CDP_URL, Tab  # noqa: E402
 from tools.config_loader import load_layered  # noqa: E402
+from tools.paths import APPLICATIONS_DIR, CONFIG_DIR  # noqa: E402
 from tools.profile_manager import DEFAULT_PROFILE_FILE, load_profile  # noqa: E402
-CONFIG = ROOT / "config" / "open_applications.yaml"
-CDP = "http://127.0.0.1:9222"
-class Tab:
-    def __init__(self, url: str) -> None:
-        import websocket
-        target = json.loads(urllib.request.urlopen(urllib.request.Request(f"{CDP}/json/new?{url}", method="PUT"), timeout=10).read())
-        self.id = target["id"]
-        self.ws = websocket.WebSocket()
-        self.ws.connect(target["webSocketDebuggerUrl"], timeout=40)
-        self.n = 0
-    def cmd(self, method: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        self.n += 1
-        self.ws.send(json.dumps({"id": self.n, "method": method, "params": params or {}}))
-        while True:
-            msg = json.loads(self.ws.recv())
-            if msg.get("id") == self.n:
-                return msg.get("result", {})
-    def js(self, code: str) -> Any:
-        r = self.cmd("Runtime.evaluate", {"expression": code, "awaitPromise": True, "returnByValue": True})
-        return r.get("result", {}).get("value")
-    def attach(self, selector: str, path: str) -> None:
-        root = self.cmd("DOM.getDocument")["root"]["nodeId"]
-        node = self.cmd("DOM.querySelector", {"nodeId": root, "selector": selector})["nodeId"]
-        self.cmd("DOM.setFileInputFiles", {"nodeId": node, "files": [path]})
-    def close(self) -> None:
-        self.ws.close()
-        urllib.request.urlopen(f"{CDP}/json/close/{self.id}", timeout=5).read()
+CONFIG = CONFIG_DIR / "open_applications.yaml"
 SET = """((sel, v) => { const el = document.querySelector(sel); if (!el) return false;
   const p = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
   Object.getOwnPropertyDescriptor(p, 'value').set.call(el, v);
@@ -55,10 +30,7 @@ SET = """((sel, v) => { const el = document.querySelector(sel); if (!el) return 
 def load_forms() -> List[Dict[str, Any]]:
     return load_layered(CONFIG)["forms"]
 def find_job(conn, form: Dict[str, Any]):
-    return conn.execute(
-        "SELECT j.id, j.status FROM jobs j JOIN companies c ON c.id = j.company_id "
-        "WHERE j.portal = 'open_application' AND c.name = ? AND j.url = ? ORDER BY j.id DESC LIMIT 1",
-        (form["company"], form["url"])).fetchone()
+    return db.find_job_by_company_url(conn, form["company"], form["url"], "open_application")
 def apply(form: Dict[str, Any], submit: bool) -> str:
     host = urlparse(form["url"])
     if host.scheme != "https":
@@ -70,18 +42,18 @@ def apply(form: Dict[str, Any], submit: bool) -> str:
     prior = db.find_prior_application(conn, job["id"])
     if prior is not None and prior["stage"] not in ("READY_TO_APPLY", "TAILORED"):
         return f"SKIPPED (already sent: stage {prior['stage']})"
-    folder = next((ROOT / "documents" / "applications").glob(f"*_{job['id']}_*"), None)
-    cv = folder / "cv.pdf" if folder else None
+    folder = next(APPLICATIONS_DIR.glob(f"*_{job['id']}_*"), None)
+    cv = next(iter(sorted(folder.glob("*_CV.pdf"))), folder / "cv.pdf") if folder else None
     if cv is None or not cv.exists():
         return "SKIPPED (no tailored cv.pdf)"
-    identity = load_profile(DEFAULT_PROFILE_FILE).identity
+    profile = load_profile(DEFAULT_PROFILE_FILE)
+    identity = profile.identity
     values = {"name": identity.name, "email": identity.email, "linkedin": identity.linkedin,
-              "github": getattr(identity, "github", "") or "", "note": " ".join(form["note"].split())}
-    tab = Tab(form["url"])
+              "github": getattr(identity, "github", "") or "", "note": " ".join((form.get("note") or profile.summary).split())}
+    tab = Tab(DEFAULT_CDP_URL, open_url=form["url"], settle=7)
     try:
-        time.sleep(7)
         filled = {k: bool(tab.js(f"{SET}({json.dumps(sel)}, {json.dumps(values[k])})")) for k, sel in form["fields"].items() if values.get(k)}
-        tab.attach(form["file"], str(cv))
+        tab.set_files(form["file"], str(cv))
         time.sleep(1)
         attached = tab.js(f"document.querySelector({json.dumps(form['file'])}).files.length")
         print(f"  filled: {filled}  attached: {attached}  cv: {cv}")
@@ -103,7 +75,7 @@ def apply(form: Dict[str, Any], submit: bool) -> str:
         conn.commit()
         return f"UNCONFIRMED (no confirmation text; errors: {errors or 'none'}). Check qbraid.com by hand; it will not be retried."
     finally:
-        tab.close()
+        tab.close(close_page=True)
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("cmd", choices=["list", "apply"])

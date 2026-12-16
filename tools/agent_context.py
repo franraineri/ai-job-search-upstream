@@ -10,7 +10,6 @@ to understand the current state without reading multiple files or the database m
 from __future__ import annotations
 
 import json
-import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -20,18 +19,11 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-# Load .env if present, before importing project modules
-_env_path = ROOT_DIR / ".env"
-if _env_path.exists():
-    with open(_env_path, "r", encoding="utf-8") as _f:
-        for _line in _f:
-            _line = _line.strip()
-            if _line and not _line.startswith("#") and "=" in _line:
-                _k, _v = _line.split("=", 1)
-                os.environ.setdefault(_k.strip(), _v.strip())
+from tools.settings import load_env, settings
+load_env()
 
 from tools.db import get_db, get_pipeline_summary, init_db, resolve_db_path
-from tools.llm import DEFAULT_MODEL, llm_configured, total_spend
+from tools.llm import llm_configured, total_spend
 
 
 def _last_run(db_path: Optional[Path] = None) -> Optional[Dict[str, Any]]:
@@ -92,7 +84,7 @@ def build_context(db_path: Optional[Path] = None) -> Dict[str, Any]:
             pass
         last_run = _last_run(db_path)
 
-    model = os.environ.get("AI_JOB_SEARCH_MODEL", DEFAULT_MODEL)
+    model = settings().model
     api_key_set = llm_configured()
 
     actionable: list[str] = []

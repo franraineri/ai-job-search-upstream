@@ -24,6 +24,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from tools.config_loader import load_config
 from tools.net import BROWSER_UA, SourceError, get_with_retry, post_with_retry
 
 REQ_TIMEOUT = 15
@@ -149,9 +150,16 @@ def fetch_recruitee_jobs(slug: str) -> List[Posting]:
     return jobs
 
 
+def _comeet_token(uid: str) -> str:
+    known = [str(c.get("slug", "")) for c in load_config("companies.yaml").get("companies") or [] if c.get("ats_provider") == "comeet"]
+    return next((k.partition(":")[2] for k in known if k.partition(":")[0] == uid), "")
+
+
 def fetch_comeet_jobs(slug: str) -> List[Posting]:
-    """Comeet boards need the company uid and its public widget token (shown in the careers page): slug is "uid:token"."""
+    """Comeet boards need the company uid and its public widget token (shown in the careers page): slug is "uid:token".
+    A bare uid (from a posting link) is looked up in companies.yaml."""
     uid, _, token = slug.partition(":")
+    token = token or _comeet_token(uid)
     data = _get_json(f"https://www.comeet.co/careers-api/2.0/company/{uid}/positions?token={token}&details=true", f"comeet:{uid}")
     jobs = []
     for item in data:
@@ -357,6 +365,29 @@ def fetch_aqarios_jobs(slug: str = "") -> List[Posting]:
     return jobs
 
 
+AMAZON_JOBS = "https://www.amazon.jobs"
+
+
+def fetch_amazon_jobs(query: str = "quantum") -> List[Posting]:
+    """amazon.jobs public search JSON for one query (the companies.yaml slug), e.g. 'quantum'. Ingest only."""
+    jobs: List[Posting] = []
+    for offset in range(0, 300, 100):
+        data = _get_json(f"{AMAZON_JOBS}/en/search.json?base_query={query}&result_limit=100&offset={offset}", f"amazon:{query}")
+        items = data.get("jobs", [])
+        for item in items:
+            location = item.get("normalized_location") or item.get("location") or ""
+            description = "\n\n".join(p for p in (item.get("description"), item.get("basic_qualifications"),
+                                                  item.get("preferred_qualifications")) if p)
+            jobs.append({
+                "title": item.get("title", ""), "url": AMAZON_JOBS + item.get("job_path", ""), "location": location,
+                "is_remote": _has_remote_signal(location, item.get("title", "")),
+                "raw_description": html.unescape(description), "description_format": "html", "portal": f"amazon:{query}",
+            })
+        if len(items) < 100 or offset + 100 >= int(data.get("hits") or 0):
+            break
+    return jobs
+
+
 def _suffix(path_suffix: str) -> Callable[[str, str], str]:
     """A form that lives under the posting URL plus a fixed path (Lever /apply, Ashby /application)."""
     def form(job_url: str, portal: str = "") -> str:
@@ -387,6 +418,28 @@ def _greenhouse_form(job_url: str, portal: str = "") -> str:
         host = "job-boards.eu.greenhouse.io" if (parsed.hostname or "").endswith("eu.greenhouse.io") else "boards.greenhouse.io"
         return f"https://{host}/embed/job_app?for={slug}&token={job_id}"
     return job_url
+
+
+def _teamtailor_form(job_url: str, portal: str = "") -> str:
+    """Teamtailor serves the application at <job>/applications/new; the posting id is enough."""
+    found = re.match(r"(https://[\w-]+\.teamtailor\.com/jobs/\d+)", job_url or "")
+    return f"{found.group(1)}/applications/new" if found else job_url
+
+
+def _workable_form(job_url: str, portal: str = "") -> str:
+    """Workable short links (apply.workable.com/j/<code>) only redirect: the form is at /<account>/j/<code>/apply/."""
+    found = re.match(r"https://apply\.workable\.com/(?:([\w-]+)/)?j/([0-9A-Fa-f]{6,})", job_url or "")
+    account = (found.group(1) if found else "") or (portal.split(":", 1)[1] if portal.startswith("workable:") else "")
+    if found and account:
+        return f"https://apply.workable.com/{account}/j/{found.group(2).upper()}/apply/"
+    return _suffix("/apply")(job_url, portal)
+
+
+def _comeet_form(job_url: str, portal: str = "") -> str:
+    """Comeet's hosted page embeds the form in a comeet.co iframe; open that form page itself (it needs the widget token)."""
+    found = re.match(r"https://www\.comeet\.com/jobs/[\w-]+/([\w.]+)/[\w-]+/([\w.]+)", job_url or "")
+    token = _comeet_token(found.group(1)) if found else ""
+    return f"https://www.comeet.co/jobs/{found.group(1)}/{found.group(2)}/apply?token={token}" if found and token else job_url
 
 
 def _same(job_url: str, portal: str = "") -> str:
@@ -426,10 +479,13 @@ PROVIDERS: Dict[str, Provider] = {p.name: p for p in (
              re.compile(r"https://([\w-]+)\.jobs\.personio\.com/")),
     # Ingest-only: used by quantum companies that publish here. Their form hosts are not approved for filling (the host list is a
     # security boundary), so these postings are ranked and prepared but applied to by hand.
-    Provider("comeet", fetch=_by_slug(fetch_comeet_jobs), ingest_only=True),
-    Provider("hibob", fetch=_by_slug(fetch_hibob_jobs), ingest_only=True),
-    Provider("teamtailor", fetch=_by_slug(fetch_teamtailor_jobs), url_pattern=re.compile(r"https://([\w-]+)\.teamtailor\.com/"),
-             ingest_only=True),
+    # Approved by the user (Dec 2026) for quantum employers (Classiq on Comeet, Xanadu on HiBob, IQM on Teamtailor). Their forms
+    # are read through the ATS API first (tools/form_schema.py); a CAPTCHA, if any, is the human's.
+    Provider("comeet", ("comeet.com", "comeet.co"), _by_slug(fetch_comeet_jobs), _comeet_form, url_pattern=re.compile(r"https://www\.comeet\.com/jobs/[\w-]+/([\w.]+)/")),
+    Provider("hibob", ("careers.hibob.com",), _by_slug(fetch_hibob_jobs), _suffix("/apply"), url_pattern=re.compile(r"https://([\w-]+)\.careers\.hibob\.com/")),
+    Provider("amazon", fetch=_by_slug(fetch_amazon_jobs), ingest_only=True),  # own ATS behind an Amazon login: apply by hand
+    Provider("teamtailor", ("teamtailor.com",), _by_slug(fetch_teamtailor_jobs), _teamtailor_form,
+             url_pattern=re.compile(r"https://([\w-]+)\.teamtailor\.com/")),
     # Approved by the user (Nov 2026) for Zapata Quantum; the form has a CAPTCHA, which the human solves.
     Provider("rippling", ("ats.rippling.com",), _by_slug(fetch_rippling_jobs), _rippling_form,
              re.compile(r"https://ats\.rippling\.com/([\w-]+)/jobs/")),
@@ -443,7 +499,7 @@ PROVIDERS: Dict[str, Provider] = {p.name: p for p in (
              slug_of=lambda m: f"{m.group(1)}.{m.group(2)}/{m.group(3)}"),
     Provider("smartrecruiters", ("smartrecruiters.com",), _by_slug_and_search(fetch_smartrecruiters_jobs),
              url_pattern=re.compile(r"https://(?:jobs|careers)\.smartrecruiters\.com/([\w-]+)")),
-    Provider("workable", ("workable.com",), _by_slug(fetch_workable_jobs), _suffix("/apply"),
+    Provider("workable", ("workable.com",), _by_slug(fetch_workable_jobs), _workable_form,
              re.compile(r"https://apply\.workable\.com/(?!j/)([\w-]+)/")),
     Provider("recruitee", ("recruitee.com",), _by_slug(fetch_recruitee_jobs), _suffix("/c/new"),
              re.compile(r"https://([\w-]+)\.recruitee\.com/")),
@@ -466,13 +522,18 @@ def approved_apply_hosts() -> Tuple[str, ...]:
     return tuple(h for p in PROVIDERS.values() for h in p.apply_hosts)
 
 
+BARE_HOSTNAME = re.compile(r"^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+def configured_apply_hosts() -> Tuple[str, ...]:
+    """Hosts the user approved in `apply_hosts.yaml` (own entries go in config/local/). Anything but a bare domain name is dropped."""
+    listed = load_config("apply_hosts.yaml").get("hosts") or []
+    return tuple(host for host in (str(item).strip().lower() for item in listed) if BARE_HOSTNAME.match(host))
 def host_allowed(url: str, extra_hosts: Tuple[str, ...] = ()) -> bool:
-    """True for an https URL whose host is, or is a subdomain of, an approved ATS apex or an explicitly allowed host."""
+    """True for an https URL whose host is, or is a subdomain of, an approved ATS apex, a configured host or an explicitly allowed one."""
     parsed = urlparse(url or "")
     host = (parsed.hostname or "").lower()
     if parsed.scheme != "https" or not host or parsed.username or parsed.password:
         return False
-    return any(host == h or host.endswith("." + h) for h in approved_apply_hosts() + tuple(h.lower() for h in extra_hosts))
+    return any(host == h or host.endswith("." + h) for h in approved_apply_hosts() + configured_apply_hosts() + tuple(h.lower() for h in extra_hosts))
 
 
 def provider_for_url(url: str) -> Optional[Provider]:

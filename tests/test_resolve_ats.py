@@ -28,7 +28,7 @@ class BoardTests(unittest.TestCase):
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.cache = ra.BoardCache(Path(self.tmp.name) / "cache.json", now=lambda: 1000.0)
+        self.cache = ra.BoardCache(db_path=Path(self.tmp.name) / "cache.db", now=lambda: 1000.0)
         self.probed = []
 
     def tearDown(self):
@@ -66,7 +66,7 @@ class BoardTests(unittest.TestCase):
 
     def test_an_expired_cache_entry_is_probed_again(self):
         ra.find_board("Acme", self.cache, self.probe)
-        later = ra.BoardCache(self.cache.path, now=lambda: 1000.0 + 15 * 86400)
+        later = ra.BoardCache(db_path=self.cache.db_path, now=lambda: 1000.0 + 15 * 86400)
         ra.find_board("Acme", later, self.probe)
         self.assertEqual(self.probed, ["Acme", "Acme"])
 
@@ -76,7 +76,7 @@ class DatabaseTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.db = Path(self.tmp.name) / "t.db"
         init_db(self.db)
-        self.cache = ra.BoardCache(Path(self.tmp.name) / "cache.json")
+        self.cache = ra.BoardCache(db_path=Path(self.tmp.name) / "cache.db")
 
     def tearDown(self):
         self.tmp.cleanup()

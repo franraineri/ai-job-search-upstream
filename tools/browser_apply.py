@@ -17,7 +17,6 @@ and the Submit button. `--check` reports whether auto-submit would be allowed an
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import sys
 from contextlib import contextmanager
@@ -47,6 +46,7 @@ from tools.db import (
 from tools.logger import METRICS, get_logger
 from tools.profile_manager import DEFAULT_PROFILE_FILE, is_placeholder_profile, load_profile
 from tools.profile_schema import MasterProfile
+from tools.settings import settings
 
 logger = get_logger("browser_apply")
 
@@ -85,12 +85,12 @@ MAX_NARROW_CHARS = 45
 # Questions this tool must never answer, whatever else the label contains.
 SENSITIVE = re.compile(
     r"authori[sz]|visa|sponsor|work permit|right to work|relative|friend|disab|veteran|gender|ethnic|race\b|racial|hispanic|latino|"
-    r"pronoun|criminal|convict|salary|compensation|notice period|relocat|purple|referr",
+    r"pronoun|criminal|convict|salary|compensation|notice period|relocat|purple|\breferr",
     re.I,
 )
 
 ID_NOISE = re.compile(
-    r"(?<![0-9a-f])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f])|https?://\S+|\bquestion_\d+\b", re.IGNORECASE
+    r"(?<![0-9a-f])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f])|https?://\S+|\bquestion_\d+\b|\S*-radix-:\S*", re.IGNORECASE
 )
 MAX_LABEL_CHARS = 90  # longer text is a custom question (visa, authorization...), never a profile field
 QUESTION_KEYS: List[Tuple[str, "re.Pattern[str]"]] = [
@@ -201,7 +201,10 @@ COLLECT_FIELDS_JS = """
       value: (el.type === 'checkbox' || el.type === 'radio') ? (el.checked ? (el.value || 'on') : '') : (el.value || ''),
       role: el.getAttribute('role') || (el.parentElement && el.parentElement.querySelector('.dropdown-results') ? 'combobox' : ''),
       required: !!(el.required || el.getAttribute('aria-required') === 'true' ||
-                   (el.closest('[class*=fieldEntry]') && el.closest('[class*=fieldEntry]').querySelector('label[class*=required], [class*=required]'))),
+                   (el.closest('[class*=fieldEntry]') && el.closest('[class*=fieldEntry]').querySelector('label[class*=required], [class*=required]')) ||
+                   el.closest('[data-question-mandatory="true"]') ||
+                   (() => { const fs = el.closest('fieldset'); const lg = fs && fs.querySelector('legend');
+                            return !!(lg && (lg.querySelector('[data-asterisk]') || /\\*\\s*$|\\bRequired\\b/.test(lg.innerText.trim()))); })()),
       name: el.name || '',
       id: el.id || '',
       placeholder: el.getAttribute('placeholder') || '',
@@ -266,6 +269,8 @@ COLLECT_FIELDS_JS = """
               required: /\\*/.test(question) || !!box.querySelector('[class*=required]') || !!(box.parentElement && box.parentElement.querySelector('label[class*=required]')),
               name: '', group: question, options: choices.map(x => x.innerText.trim())});
   });
+  // HiBob marks a required yes/no question only with a trailing asterisk on the question text
+  out.forEach(o => { if ((o.type === 'radio' || o.role === 'radio') && /\\*\\s*$/.test(o.group || '')) o.required = true; });
   return out;
 }
 """
@@ -475,6 +480,14 @@ def classify_field(descriptor: str, tag: str = "input", input_type: str = "text"
     if input_type == "file" and re.search(r"\bauto-?fill\b|\bparse (?:your |my )?r[eé]sum[eé]\b|\bimport from\b", descriptor or "", re.I):
         return None  # Ashby "Autofill from resume": uploading there re-renders the form and leaves the real Resume field empty
     descriptor = re.sub(r"\s+", " ", ID_NOISE.sub(" ", descriptor)).strip()
+    if input_type == "file" and len(descriptor) > MAX_LABEL_CHARS:
+        head = descriptor[:60]  # a long upload box repeats its title and hints (Teamtailor); the title is at the start
+        for key in ("cover_letter_file", "resume_file"):
+            if re.search(dict(FIELD_PATTERNS)[key], head):
+                return key
+        return None
+    if input_type in ("email", "tel") and not re.search(r"confirm|re-?enter|emergency|reference|referr|manager|supervisor", descriptor, re.I):
+        return "email" if input_type == "email" else "phone"  # the input's own type says it; a long label (Teamtailor) must not hide it
     if WHERE_BASED.search(descriptor) and input_type != "file" and len(descriptor) <= MAX_LABEL_CHARS:
         return "location"
     if len(descriptor) > MAX_LABEL_CHARS and "?" not in descriptor:
@@ -744,7 +757,7 @@ def plan_fills(
                     continue
             left.append(label)
             continue
-        if f.get("value") or f.get("type") in ("checkbox", "radio"):
+        if has_value(f) or f.get("type") in ("checkbox", "radio"):
             continue  # boxes and radios are ticked from the answer bank; required_missing reports the unticked ones
         repeat = bool(key in ("email", "phone") and CONFIRM_FIELD.search(f.get("descriptor") or ""))  # "Confirm email address"
         if key and key in answers and (key not in used or key in REUSABLE_KEYS or repeat):
@@ -789,14 +802,28 @@ def form_recognised(fields: List[Dict[str, Any]]) -> bool:
     return bool(keys & {"email", "first_name", "full_name", "resume_file"})
 
 
+FILE_SETTLE_SECONDS = 10  # how long an uploaded file may take to show up on the page before it counts as not kept
+CHECKED_JS = "e => e.checked || e.getAttribute('aria-checked') === 'true'"
+# Last resort for a box Playwright calls "outside of the viewport" (inside a scrolled or fixed container, as on Qblox's
+# Recruitee consent): centre it and click it through the DOM, which fires the same change events a person's click does.
+DOM_TICK_JS = "e => { e.scrollIntoView({block: 'center', inline: 'center'}); if (!e.checked) e.click(); return e.checked || e.getAttribute('aria-checked') === 'true'; }"
+
+
 def _tick(page: Any, selector: str) -> None:
     try:
         page.check(selector)
+        return
     except Exception:
+        pass
+    try:
         # Workable draws radios over the input, so a normal click "did not change its state"; a forced check does
         page.check(selector, force=True)
-        if not page.eval_on_selector(selector, "e => e.checked || e.getAttribute('aria-checked') === 'true'"):
-            raise
+    except Exception:
+        pass
+    if page.eval_on_selector(selector, CHECKED_JS):
+        return
+    if not page.eval_on_selector(selector, DOM_TICK_JS):
+        raise RuntimeError(f"could not tick {selector}")
 
 
 def _open_combo(page: Any, selector: str) -> None:
@@ -883,6 +910,60 @@ def _fill_text(page: Any, selector: str, value: str) -> None:
     page.wait_for_timeout(300)
     page.fill(selector, "")
     page.fill(selector, value)
+
+
+CHOOSER_WAIT_MS = 3000
+UPLOAD_DIALOG = ".cdk-overlay-container"  # Angular CDK overlay: where HiBob renders its upload dialog
+CHOOSER_BUTTONS_JS = r"""() => {
+  const out = [];
+  document.querySelectorAll('button, [role=button], a').forEach((b, i) => {
+    const text = (b.innerText || '').trim();
+    if (!/^(add file|upload( file)?|attach( file)?|choose file|browse)$/i.test(text)) return;
+    let box = b;
+    for (let k = 0; k < 4 && box.parentElement; k++) box = box.parentElement;
+    if (box.querySelector('input[type=file]')) return;
+    const about = (box.innerText || '').slice(0, 200);
+    const kind = /cover letter/i.test(about) ? 'cover_letter_file' : /r[eé]sum[eé]|\bcv\b|curriculum/i.test(about) ? 'resume_file' : '';
+    if (!kind || /submit|apply|send/i.test(text)) return;
+    b.setAttribute('data-aja-chooser', String(i));
+    out.push({id: String(i), kind});
+  });
+  return out;
+}"""
+
+
+def _upload_by_chooser(page: Any, files: Dict[str, Optional[str]]) -> List[str]:
+    """Upload boxes with no file input until clicked (HiBob "Add file"): click the button, hand the chooser the file.
+
+    Only buttons labelled add/upload/attach/choose file inside a Resume, CV or Cover letter block are clicked.
+    """
+    uploaded = []
+    try:
+        buttons = page.evaluate(CHOOSER_BUTTONS_JS)
+    except Exception:
+        return uploaded
+    for button in buttons if isinstance(buttons, list) else []:
+        if not isinstance(button, dict) or not {"id", "kind"} <= button.keys():
+            continue
+        path = files.get(button["kind"])
+        if not path or button["kind"] in uploaded:
+            continue
+        try:
+            try:
+                with page.expect_file_chooser(timeout=CHOOSER_WAIT_MS) as chooser:
+                    page.click(f'[data-aja-chooser="{button["id"]}"]')
+                chooser.value.set_files(path)
+            except Exception as exc:
+                if "Timeout" not in str(exc):
+                    raise
+                # HiBob opens an "Add document" dialog holding the file input; it keeps the file once "Done" is clicked
+                page.set_input_files(f"{UPLOAD_DIALOG} input[type=file] >> nth=0", path)
+                page.wait_for_timeout(FILE_SETTLE_SECONDS * 300)
+                page.locator(f"{UPLOAD_DIALOG} button", has_text=re.compile(r"^\s*Done\s*$")).first.click()
+            uploaded.append(button["kind"])
+        except Exception as exc:
+            logger.warning(f"Could not upload {button['kind']} through the file chooser: {str(exc).splitlines()[0][:120]}")
+    return uploaded
 
 
 def apply_fills(page: Any, fills: List[Dict[str, Any]], budget_seconds: float = FILL_BUDGET_SECONDS) -> int:
@@ -973,7 +1054,17 @@ def verify_commits(page: Any, fills: List[Dict[str, Any]]) -> List[str]:
         if st is None:
             continue
         if fill["kind"] == "file":
-            ok = st["files"] > 0 or Path(str(fill["value"])).name in body
+            name = Path(str(fill["value"])).name
+            ok = st["files"] > 0 or name in body
+            for _ in range(FILE_SETTLE_SECONDS if not ok else 0):
+                # Direct-upload widgets (Teamtailor) send the file first, then clear the input and show its name
+                page.wait_for_timeout(1000)
+                try:
+                    ok = name in (page.evaluate("() => document.body.innerText") or "")
+                except Exception:
+                    break
+                if ok:
+                    break
         elif fill["kind"] == "tick":
             ok = st["checked"]
         elif fill["kind"] in ("combo", "select"):
@@ -986,9 +1077,14 @@ def verify_commits(page: Any, fills: List[Dict[str, Any]]) -> List[str]:
     return lost
 
 
+CALLING_CODE_ONLY = re.compile(r"\+\d{1,4}")
+def has_value(field: Dict[str, Any]) -> bool:
+    """True when the form already carries a value. A phone widget that only shows its default country code ("+33") is empty."""
+    value = str(field.get("value") or "").strip()
+    return bool(value) and not (field.get("type") == "tel" and CALLING_CODE_ONLY.fullmatch(value))
 def same_phone(typed: str, shown: str) -> bool:
     """Phone widgets (intl-tel-input on Workable) reformat the number and move the country code to a flag picker:
-    "+54 11 5555 0100" reads back as "11 5555-0100". Same number when the digits shown are the typed digits, or their tail
+    "+44 7700 900123" reads back as "7700 90-0123". Same number when the digits shown are the typed digits, or their tail
     without the country code (at least 7 digits, so an unrelated short value never matches)."""
     if not re.fullmatch(r"[\d\s()+.\-]{7,}", typed or "") or not shown:
         return False
@@ -1012,7 +1108,7 @@ def required_missing(fields: Sequence[Dict[str, Any]], fills: Sequence[Dict[str,
     done_text = " ".join(f.get("descriptor") or "" for f in fields if f.get("index") in done)
     missing: List[str] = []
     for f in fields:
-        if not f.get("required") or f.get("index") in done or f.get("value") or not (f.get("descriptor") or "").strip():
+        if not f.get("required") or f.get("index") in done or has_value(f) or not (f.get("descriptor") or "").strip():
             continue
         if f.get("type") == "radio" and f.get("name") in answered_groups:
             continue
@@ -1169,13 +1265,33 @@ def accept_cookies(page: Any) -> Optional[str]:
 
 
 def _click_submit(page: Any) -> None:
-    """The form's own submit button: "Submit" first; else a submit-type button named like Apply or Send (Rippling says "Apply")."""
+    """The form's own submit button: "Submit" first; else a submit-type button named like Apply or Send (Rippling says "Apply").
+    When something covers it (a sticky footer or chat bubble), it is centred and clicked through the DOM; a disabled button
+    ignores both, so a form that is not ready is still not sent."""
     exact = page.get_by_role("button", name=SUBMIT_NAME)
     count = getattr(exact, "count", None)
     if count is None or count():
-        getattr(exact, "first", exact).click()
+        button = getattr(exact, "first", exact)
+    else:
+        typed = page.locator("button[type=submit], input[type=submit]").filter(has_text=SUBMIT_FALLBACK_NAME)
+        named = page.get_by_role("button", name=SUBMIT_FALLBACK_NAME)
+        # HiBob's "Apply" is a plain type=button outside any <form>: taken only when it is the page's single such button
+        button = named.first if not typed.count() and named.count() == 1 else typed.first
+    try:
+        button.click()
         return
-    page.locator("button[type=submit], input[type=submit]").filter(has_text=SUBMIT_FALLBACK_NAME).first.click()
+    except Exception:
+        if not hasattr(button, "evaluate"):
+            raise
+    try:
+        button.scroll_into_view_if_needed(timeout=3000)
+        button.click(timeout=4000)
+        return
+    except Exception:
+        pass
+    if button.evaluate("b => b.disabled || b.getAttribute('aria-disabled') === 'true'"):
+        raise RuntimeError("the submit button is disabled")
+    button.evaluate("b => { b.scrollIntoView({block: 'center'}); b.click(); }")
 
 
 def submission_outcome(page: Any) -> str:
@@ -1211,35 +1327,15 @@ def human_checkpoint(
 
 
 def _profile_dir() -> Path:
-    import os
-
     from tools.browser_profile import CHROME_PROFILE_DIR
 
-    override = os.environ.get("AI_JOB_SEARCH_CHROME_PROFILE")
+    override = settings().chrome_profile
     return Path(override).expanduser() if override else CHROME_PROFILE_DIR
 
 
 def _ensure_cdp_window(cdp_url: str, force: bool = False) -> None:
-    """A Chrome whose windows were all closed refuses CDP sessions; open a blank tab first."""
-    import json
-    import urllib.request
-    base = cdp_url.rstrip("/")
-    try:
-        with urllib.request.urlopen(f"{base}/json/list", timeout=5) as resp:
-            if any(t.get("type") == "page" for t in json.load(resp)) and not force:
-                return
-        urllib.request.urlopen(urllib.request.Request(f"{base}/json/new?about:blank", method="PUT"), timeout=5).read()
-        import time
-        for _ in range(10):
-            time.sleep(0.5)
-            with urllib.request.urlopen(f"{base}/json/list", timeout=5) as resp:
-                if any(t.get("type") == "page" for t in json.load(resp)):
-                    time.sleep(1.0)
-                    return
-    except Exception as exc:
-        logger.warning(f"Could not check the Chrome window at {cdp_url}: {exc}")
-
-
+    from tools import cdp
+    cdp.ensure_window(cdp_url, force)
 def _connect_cdp(pw: Any, cdp_url: str) -> Any:
     """Attach to the dedicated Chrome; a Chrome that just lost its last window needs a moment and a fresh tab."""
     import time
@@ -1274,7 +1370,7 @@ def _close_previous_attempts(context: Any, url: str) -> None:
 
 
 def tracing_enabled() -> bool:
-    return os.environ.get("AI_JOB_SEARCH_TRACE", "on").strip().lower() not in {"off", "0", "false", "no"}
+    return settings().trace
 
 
 @contextmanager
@@ -1436,6 +1532,11 @@ def run_apply(
                 fills.append({"index": index, "kind": "tick", "key": "tick", "label": field_label(next((f for f in fields if f["index"] == index), {})), "value": "checked"})
             left = [l for l in left if not any(field_label(next((f for f in fields if f["index"] == i), {})) == l for i in bank["ticks"])]
             filled = apply_fills(page, fills)
+            if not any(f["kind"] == "file" for f in fills):
+                by_chooser = _upload_by_chooser(page, {"resume_file": app["cv_path"], "cover_letter_file": app["cover_letter_path"]})
+                filled += len(by_chooser)
+                if by_chooser:
+                    print(f"  Uploaded: {', '.join(by_chooser)} through the form's file chooser")
             filled += _fill_follow_ups(conn, job_id, profile, page, fields, fills, answers, app)
             lost = verify_commits(page, fills)
             retry = [f for f in fills if f.get("error") == "not kept by the page" and f["kind"] == "text"]

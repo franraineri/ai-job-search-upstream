@@ -47,17 +47,17 @@ class AutofillPage:
 class PhoneTests(unittest.TestCase):
     def test_reformatted_numbers_are_the_same_phone(self):
         from tools.browser_apply import same_phone
-        self.assertTrue(same_phone("+54 11 5555 0100", "11 5555-0100"))
-        self.assertTrue(same_phone("+54 11 5555 0100", "+54 11 5555 0100"))
-        self.assertFalse(same_phone("+54 11 5555 0100", "550100"), "too few digits to be sure")
-        self.assertFalse(same_phone("+54 11 5555 0100", "1234 56-7890"))
-        self.assertFalse(same_phone("Rosario, Argentina", "Rosario"), "not a phone value")
+        self.assertTrue(same_phone("+44 7700 900123", "7700 90-0123"))
+        self.assertTrue(same_phone("+44 7700 900123", "+44 7700 900123"))
+        self.assertFalse(same_phone("+44 7700 900123", "900123"), "too few digits to be sure")
+        self.assertFalse(same_phone("+44 7700 900123", "1234 56-7890"))
+        self.assertFalse(same_phone("Springfield, Argentina", "Springfield"), "not a phone value")
 
 
 class AutofillTests(unittest.TestCase):
     def fills(self):
         return [
-            {"index": 0, "kind": "text", "key": "first_name", "value": "Ada"},
+            {"index": 0, "kind": "text", "key": "first_name", "value": "Franco"},
             {"index": 1, "kind": "text", "key": "last_name", "value": "Example"},
             {"index": 6, "kind": "file", "key": "resume_file", "value": "/tmp/cv.pdf"},
         ]
@@ -72,7 +72,7 @@ class AutofillTests(unittest.TestCase):
     def test_a_value_corrupted_by_autofill_is_cleared_and_typed_again(self):
         page = AutofillPage()
         apply_fills(page, self.fills())
-        self.assertEqual(page.values['[data-aja-idx="0"]'], "Ada")
+        self.assertEqual(page.values['[data-aja-idx="0"]'], "Franco")
         self.assertEqual(page.values['[data-aja-idx="1"]'], "Example")
 
 

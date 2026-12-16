@@ -1,0 +1,117 @@
+# Synthetic people for `python -m tools selftest`. None of this is real data.
+personas:
+  qa:
+    preset: qa-testing
+    forbidden: [quantum, qiskit]
+    profile:
+      identity: {name: Sam Tester, title: QA Automation Engineer, email: sam.tester@example.org, phone: "+1 555 0101", location: Remote,
+                 linkedin: "https://linkedin.com/in/sam-tester", github: "https://github.com/sam-tester"}
+      summary: QA automation engineer with five years testing web and API products with Playwright, Pytest and CI pipelines.
+      education:
+        - {degree: BSc Computer Science, institution: Example University, period: 2014 - 2018, key_topics: [Software testing]}
+      experience:
+        - company: Northwind Retail
+          role: QA Automation Engineer
+          location: Remote
+          start_date: "2020-02"
+          is_current: true
+          achievements:
+            - Built a Playwright and Pytest suite of 400 end-to-end tests that cut regression time from 2 days to 3 hours.
+            - Added API tests with Postman and Python to the Jenkins pipeline, catching 35% more defects before release.
+          skills_used: [Playwright, Pytest, Python, Postman, Jenkins, SQL]
+      skills:
+        - {name: Python, category: Software Engineering}
+        - {name: Playwright, category: Software Engineering}
+        - {name: Pytest, category: Software Engineering}
+        - {name: Postman, category: Software Engineering}
+        - {name: Jenkins, category: Cloud & DevOps}
+        - {name: SQL, category: Backend & APIs}
+      projects:
+        - {name: Flaky Test Radar, description: Dashboard that ranks flaky tests from CI history., technologies: [Python, SQL]}
+      preferences: {}
+    jobs:
+      - {title: QA Automation Engineer, company: Globex, location: Remote, remote: true, expect: shortlist,
+         description: "Own our test automation with Playwright, Pytest and Python. Build API testing with Postman, run regression testing in Jenkins CI/CD, write the test plan and track defects in Jira. SQL and Git daily."}
+      - {title: SDET, company: Initech, location: Remote, remote: true, expect: shortlist,
+         description: "Software engineer in test for our platform. Test automation in Python and Selenium or Playwright, API testing, CI/CD on Jenkins and Docker, regression testing and performance testing with k6."}
+      - {title: Sales Manager, company: Umbrella, location: Remote, remote: true, expect: ignore,
+         description: "Lead our sales team and own the quarterly revenue target. Prospecting, account management, CRM and negotiation of enterprise contracts for our software products."}
+      - {title: Quantum Hardware Engineer, company: Hooli, location: Remote, remote: true, expect: ignore,
+         description: "Design cryogenic control electronics for superconducting qubits in the lab. Cleanroom fabrication, laser alignment and dilution refrigerator work."}
+  backend:
+    preset: backend
+    forbidden: [quantum, qiskit]
+    profile:
+      identity: {name: Robin Server, title: Backend Engineer, email: robin.server@example.org, phone: "+1 555 0102", location: Remote,
+                 linkedin: "https://linkedin.com/in/robin-server", github: "https://github.com/robin-server"}
+      summary: Backend engineer with six years building REST APIs and data services in Python and Go on AWS.
+      education:
+        - {degree: BSc Software Engineering, institution: Example University, period: 2013 - 2017, key_topics: [Distributed systems]}
+      experience:
+        - company: Contoso Payments
+          role: Backend Engineer
+          location: Remote
+          start_date: "2019-05"
+          is_current: true
+          achievements:
+            - Designed REST APIs in Python and FastAPI serving 2 million requests a day with p95 latency under 120 ms.
+            - Moved a monolith to Docker and Kubernetes on AWS, reducing deploy time by 60%.
+          skills_used: [Python, FastAPI, Go, PostgreSQL, Docker, Kubernetes, AWS]
+      skills:
+        - {name: Python, category: Backend & APIs}
+        - {name: Go, category: Backend & APIs}
+        - {name: FastAPI, category: Backend & APIs}
+        - {name: PostgreSQL, category: Backend & APIs}
+        - {name: Docker, category: Cloud & DevOps}
+        - {name: Kubernetes, category: Cloud & DevOps}
+        - {name: AWS, category: Cloud & DevOps}
+      projects:
+        - {name: Rate Limiter, description: Token bucket rate limiter service in Go with Redis., technologies: [Go, Redis]}
+      preferences: {}
+    jobs:
+      - {title: Backend Engineer, company: Globex, location: Remote, remote: true, expect: shortlist,
+         description: "Build and scale REST APIs and microservices in Python and Go. PostgreSQL, Redis, Docker and Kubernetes on AWS. CI/CD, code review, observability and on-call for the services you own."}
+      - {title: Senior Software Engineer, Platform, company: Initech, location: Remote, remote: true, expect: shortlist,
+         description: "Work on our platform API in Python and FastAPI with PostgreSQL. Microservices, Docker, Kubernetes, AWS, CI/CD and distributed systems design."}
+      - {title: Recruiting Coordinator, company: Umbrella, location: Remote, remote: true, expect: ignore,
+         description: "Coordinate interviews, source candidates and keep the applicant tracking system tidy. Recruiting and talent operations for engineering and sales teams."}
+      - {title: Quantum Hardware Engineer, company: Hooli, location: Remote, remote: true, expect: ignore,
+         description: "Design cryogenic control electronics for superconducting qubits in the lab. Cleanroom fabrication, laser alignment and dilution refrigerator work."}
+  data:
+    preset: data-engineering
+    forbidden: [quantum, qiskit]
+    profile:
+      identity: {name: Dana Pipeline, title: Data Engineer, email: dana.pipeline@example.org, phone: "+1 555 0103", location: Remote,
+                 linkedin: "https://linkedin.com/in/dana-pipeline", github: "https://github.com/dana-pipeline"}
+      summary: Data engineer with four years building batch and streaming pipelines with Python, SQL, Airflow and Spark.
+      education:
+        - {degree: MSc Data Science, institution: Example University, period: 2015 - 2017, key_topics: [Databases]}
+      experience:
+        - company: Fabrikam Analytics
+          role: Data Engineer
+          location: Remote
+          start_date: "2021-03"
+          is_current: true
+          achievements:
+            - Built Airflow and Spark pipelines loading 800 GB a day into a Snowflake warehouse with dbt models.
+            - Cut warehouse cost by 30% by partitioning tables and removing unused SQL jobs.
+          skills_used: [Python, SQL, Airflow, Spark, Snowflake, dbt]
+      skills:
+        - {name: Python, category: Backend & APIs}
+        - {name: SQL, category: Backend & APIs}
+        - {name: Airflow, category: Backend & APIs}
+        - {name: Spark, category: Backend & APIs}
+        - {name: Snowflake, category: Backend & APIs}
+        - {name: dbt, category: Backend & APIs}
+      projects:
+        - {name: Lineage Viewer, description: Small web tool that draws dbt model lineage., technologies: [Python, dbt]}
+      preferences: {}
+    jobs:
+      - {title: Data Engineer, company: Globex, location: Remote, remote: true, expect: shortlist,
+         description: "Build and run data pipelines with Python, SQL, Airflow and Spark. Model the warehouse in Snowflake with dbt, ETL and ELT, data quality checks and CI/CD for the data platform."}
+      - {title: Analytics Engineer, company: Initech, location: Remote, remote: true, expect: shortlist,
+         description: "Own dbt models and SQL transformations on Snowflake. Airflow orchestration, Python tooling, data modeling and data quality for the analytics team."}
+      - {title: Account Executive, company: Umbrella, location: Remote, remote: true, expect: ignore,
+         description: "Sales role closing enterprise accounts for our data platform. Own the pipeline of deals, demos and contract negotiation."}
+      - {title: Quantum Hardware Engineer, company: Hooli, location: Remote, remote: true, expect: ignore,
+         description: "Design cryogenic control electronics for superconducting qubits in the lab. Cleanroom fabrication, laser alignment and dilution refrigerator work."}

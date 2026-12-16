@@ -29,8 +29,10 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-GOLD_PATH = ROOT_DIR / "profile" / "gold_labels.yaml"
-RANKER_LABELS_PATH = ROOT_DIR / "profile" / "ranker_labels.yaml"
+from tools.config_loader import read_yaml
+from tools.paths import PROFILE_DIR
+GOLD_PATH = PROFILE_DIR / "gold_labels.yaml"
+RANKER_LABELS_PATH = PROFILE_DIR / "ranker_labels.yaml"
 PURSUED_STATUSES = ("APPLIED", "READY_TO_APPLY", "TAILORED")
 GOOD, BAD = "good", "bad"
 SOURCE_RANK = {"manual": 0, "status": 1, "ranker": 2, "veto": 3}  # lower wins when a job has several labels
@@ -50,7 +52,7 @@ def load_manual(path: Optional[Path] = None) -> List[Label]:
     path = path or GOLD_PATH
     if not path.exists():
         return []
-    rows = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("labels", [])
+    rows = read_yaml(path).get("labels", [])
     return [Label(r["key"], r.get("title", ""), r.get("company", ""), r["label"], "manual", r.get("note", ""))
             for r in rows if r.get("label") in (GOOD, BAD) and r.get("key")]
 
@@ -85,7 +87,7 @@ def _location_veto_check():
 
 def _ranker_cases(path: Optional[Path] = None) -> List[Dict[str, Any]]:
     path = path or RANKER_LABELS_PATH
-    return (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("cases", []) if path.exists() else []
+    return read_yaml(path).get("cases", [])
 
 
 def build(conn: Any, manual_path: Optional[Path] = None, ranker_labels_path: Optional[Path] = None) -> List[Label]:

@@ -5,8 +5,10 @@ job-board link pattern). Personio was added to four and missed the link pattern,
 to Personio never became fillable. These checks fail when a provider is registered incompletely.
 """
 import unittest
+from unittest import mock
 
-from tools import ats_providers as ats
+from tools import ats_providers as ats, paths
+from tools.config_loader import read_yaml
 
 
 class RegistryTests(unittest.TestCase):
@@ -52,5 +54,30 @@ class RegistryTests(unittest.TestCase):
                     ats.fetch_company(entry)
 
 
+class ConfiguredHostTests(unittest.TestCase):
+    def configured(self, hosts):
+        return mock.patch.object(ats, "load_config", return_value={"hosts": hosts})
+    def test_the_tracked_default_approves_nothing(self):
+        self.assertEqual(read_yaml(paths.CONFIG_DIR / "apply_hosts.yaml"), {"hosts": []})
+    def test_only_bare_domain_names_are_kept_and_normalised(self):
+        listed = ["careers.quobly.io", " Jobs.Example.COM ", "https://evil.io", "*.evil.io", "1.2.3.4", "localhost", "a/b.com", "", None, "x.io:8080"]
+        with self.configured(listed):
+            self.assertEqual(ats.configured_apply_hosts(), ("careers.quobly.io", "jobs.example.com"))
+    def test_a_missing_or_empty_list_approves_nothing(self):
+        for value in (None, [], "careers.quobly.io"):
+            with self.subTest(value=value), mock.patch.object(ats, "load_config", return_value={"hosts": value} if value != "careers.quobly.io" else {}):
+                self.assertEqual(ats.configured_apply_hosts(), ())
+    def test_a_configured_host_is_fillable_over_https_only(self):
+        with self.configured(["careers.quobly.io"]):
+            self.assertTrue(ats.host_allowed("https://careers.quobly.io/o/role/c/new"))
+            self.assertTrue(ats.host_allowed("https://eu.careers.quobly.io/o/role/c/new"))
+            self.assertFalse(ats.host_allowed("http://careers.quobly.io/o/role/c/new"))
+            self.assertFalse(ats.host_allowed("https://careers.quobly.io.evil.io/x"))
+            self.assertFalse(ats.host_allowed("https://evil.io/careers.quobly.io"))
+            self.assertFalse(ats.host_allowed("https://user:pw@careers.quobly.io/x"))
+            self.assertFalse(ats.host_allowed("https://quobly.io/x"))
+    def test_without_configuration_the_host_stays_blocked(self):
+        with self.configured([]):
+            self.assertFalse(ats.host_allowed("https://careers.quobly.io/o/role/c/new"))
 if __name__ == "__main__":
     unittest.main()

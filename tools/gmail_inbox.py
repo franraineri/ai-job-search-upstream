@@ -27,6 +27,9 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+from tools.settings import load_env
 IMAP_HOST = "imap.gmail.com"
 IMAP_TIMEOUT = int(os.environ.get("GMAIL_IMAP_TIMEOUT", "30"))
 BODY_LIMIT = 20000
@@ -196,14 +199,6 @@ def _plain_text(msg: email.message.Message) -> str:
     return unescape(re.sub(r"<[^>]+>", " ", stripped))[:BODY_LIMIT]
 
 
-def load_env(path: Path = ROOT_DIR / ".env") -> None:
-    if not path.exists():
-        return
-    for line in path.read_text(encoding="utf-8").splitlines():
-        key, sep, value = line.partition("=")
-        key = key.strip()
-        if sep and key and not key.startswith("#"):
-            os.environ.setdefault(key, value.split(" #")[0].strip().strip('"').strip("'"))
 
 
 class GmailError(RuntimeError):

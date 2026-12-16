@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for Sprint 4 (tailor) and Sprint 5 (HITL browser apply) plus review fixes."""
 import os
+import re
 import shutil
 import tempfile
 import unittest
@@ -70,6 +71,30 @@ def make_profile(**identity_overrides) -> MasterProfile:
     )
 
 
+class CvReviewRulesTests(unittest.TestCase):
+    def test_junior_postings_drop_the_senior_prefix(self):
+        self.assertEqual(tailor.level_headline("Senior Software Engineer | Python", "Junior Quantum Engineer"), "Software Engineer | Python")
+        self.assertEqual(tailor.level_headline("Senior Software Engineer | Python", "Backend Engineer"), "Senior Software Engineer | Python")
+    def test_certifications_are_capped_and_ranked_by_relevance(self):
+        certs = ["Scrum", "SOLID", "Elements of AI", "Intro to R", "Intermediate R"]
+        self.assertEqual(tailor.pick_certifications(certs, [], "Backend Engineer"), ["Scrum", "SOLID", "Elements of AI"])
+        self.assertIn("Intro to R", tailor.pick_certifications(certs, ["R"], "Data Analyst"))
+    def test_quantum_cv_leads_with_projects_and_lists_languages_and_availability(self):
+        from tools.profile_schema import LanguageSkill
+        profile = make_profile(availability="Remote, UTC-3")
+        profile.identity.languages = [LanguageSkill(name="English", level="B2 (Upper-intermediate)")]
+        profile.headlines = {"Quantum Computing": "Software Engineer | Quantum Computing, Qiskit"}
+        cv = tailor.build_cv(profile, ["Qiskit"], job_title="Quantum Software Engineer")
+        rendered = tailor.render_cv(cv)
+        self.assertTrue(rendered.index('"Projects"') < rendered.index('"Experience"'))
+        self.assertIn("*Languages:* #\"English (B2, Upper-intermediate)\"", rendered)
+        self.assertIn("Remote, UTC-3", cv.location)
+    def test_degree_in_progress_says_so(self):
+        profile = make_profile()
+        profile.education[0].completed = False
+        profile.education[0].expected_end = "2027-03"
+        cv = tailor.build_cv(profile, [])
+        self.assertIn("In progress, expected completion Mar 2027", tailor.render_cv(cv))
 class TailorContentTests(unittest.TestCase):
     def test_unverified_skills_are_never_claimed(self):
         cv = tailor.build_cv(make_profile(), ["Qiskit", "Rust", "python"])
@@ -102,7 +127,7 @@ class TailorContentTests(unittest.TestCase):
         quantum = tailor.build_cv(profile, ["Python"], job_title="Quantum Software Engineer")
         self.assertEqual(ui.skill_groups[0][0], "Frontend & UI")
         self.assertEqual(quantum.skill_groups[0][0], "Quantum Computing")
-        self.assertEqual(ui.education[0]["period"], "2025-03 - Present")
+        self.assertEqual(ui.education[0]["period"], "Mar 2025 - Present")
 
     def test_headline_and_summary_follow_the_job_and_fall_back_to_the_defaults(self):
         from tools.profile_schema import SkillItem
@@ -410,6 +435,13 @@ class PreflightTests(unittest.TestCase):
     def letter(self, company="Acme", extra=""):
         return (f"Dear {company} hiring team, I am applying for the QSE position at {company}. " + "I build quantum software with Python and Qiskit every day. " * 12 + extra + " Sincerely, Ada Example")
 
+    def test_a_company_named_like_a_skill_you_list_is_not_another_company(self):
+        from tools import preflight
+        folder = self.root / "acme2"
+        folder.mkdir()
+        with mock.patch.object(preflight, "sibling_letters", return_value={}):
+            problems = preflight.deterministic_checks("Acme", "QSE", self.letter("Acme", "I use Python daily."), "cv", folder, self.profile, ["Python"])
+        self.assertFalse(any("another company" in p for p in problems))
     def test_exact_checks_catch_wrong_company_placeholders_length_and_recycled_letters(self):
         from tools import preflight
         folder = self.root / "acme"
@@ -491,6 +523,34 @@ class FieldClassificationTests(unittest.TestCase):
 
     def test_hotel_is_not_a_phone_field(self):
         self.assertIsNone(browser_apply.classify_field("Hotel preference"))
+    def test_a_chooser_upload_hands_the_cv_to_the_file_chooser(self):
+        chosen, clicked = [], []
+        class Chooser:
+            value = SimpleNamespace(set_files=chosen.append)
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        page = SimpleNamespace(evaluate=lambda js: [{"id": "7", "kind": "resume_file"}, {"id": "9", "kind": "cover_letter_file"}],
+                               expect_file_chooser=lambda timeout: Chooser(), click=clicked.append)
+        done = browser_apply._upload_by_chooser(page, {"resume_file": "/tmp/cv.pdf", "cover_letter_file": None})
+        self.assertEqual(done, ["resume_file"])
+        self.assertEqual(chosen, ["/tmp/cv.pdf"])
+        self.assertEqual(clicked, ['[data-aja-chooser="7"]'])
+    def test_a_plain_apply_button_is_the_submit_only_when_it_is_alone(self):
+        def page_with(apply_buttons):
+            clicked = []
+            def loc(n, tag):
+                return SimpleNamespace(count=lambda: n, first=SimpleNamespace(click=lambda **k: clicked.append(tag)),
+                                       filter=lambda **k: loc(0, "typed"))
+            page = SimpleNamespace(get_by_role=lambda role, name: loc(0, "exact") if name is browser_apply.SUBMIT_NAME else loc(apply_buttons, "named"),
+                                   locator=lambda sel: loc(0, "typed"))
+            browser_apply._click_submit(page)
+            return clicked
+        self.assertEqual(page_with(1), ["named"])
+        self.assertEqual(page_with(2), ["typed"])
+    def test_preferred_is_not_a_referral(self):
+        c = browser_apply.classify_field
+        self.assertEqual(c("Preferred Last name /candidate/lastName off"), "last_name")
+        self.assertIsNone(c("Referral code"))
 
     def test_questions_are_left_to_the_human(self):
         c = browser_apply.classify_field
@@ -528,14 +588,17 @@ class FieldClassificationTests(unittest.TestCase):
         functions = inspect.getmembers(browser_apply, inspect.isfunction)
         clickers = {name for name, fn in functions if ".click(" in inspect.getsource(fn)}
         # accept_cookies: user-approved (Nov 2026), clicks only an "accept" button inside a cookie banner (tests/test_cookie_consent.py)
-        self.assertEqual(clickers, {"_open_combo", "_click_option", "_click_choice", "_click_submit", "accept_cookies"})
+        # _upload_by_chooser: clicks only an add/upload file button inside a Resume/CV/Cover letter block (HiBob), Dec 2026
+        self.assertEqual(clickers, {"_open_combo", "_click_option", "_click_choice", "_click_submit", "accept_cookies", "_upload_by_chooser"})
+        self.assertIn("submit|apply|send", browser_apply.CHOOSER_BUTTONS_JS)
+        self.assertNotRegex("Submit application", re.compile(r"^(add file|upload( file)?|attach( file)?|choose file|browse)$", re.I))
         tickers = {name for name, fn in functions if ".check(" in inspect.getsource(fn)}
         self.assertEqual(tickers, {"_tick"})
         self.assertIn("role=\"option\"", inspect.getsource(browser_apply._click_option) + browser_apply.OPTION_SELECTOR)
 
     def test_education_and_country_fields_are_filled_but_sensitive_questions_never(self):
-        answers = {"country": "Argentina", "school": "Universidad Ejemplo Internacional", "degree": "master",
-                   "end_month": "February", "end_year": "2025", "city": "Rosario", "location": "Rosario, Santa Fe, Argentina"}
+        answers = {"country": "Argentina", "school": "Universidad Internacional de La Rioja", "degree": "master",
+                   "end_month": "February", "end_year": "2025", "city": "Springfield", "location": "Springfield, Buenos Aires, Argentina"}
         fields = [
             {"index": 0, "tag": "input", "type": "text", "descriptor": "Country* Country* country off", "value": "", "role": "combobox"},
             {"index": 1, "tag": "input", "type": "text", "descriptor": "School School school--0 off", "value": "", "role": "combobox"},
@@ -589,8 +652,8 @@ class FieldClassificationTests(unittest.TestCase):
     def test_dropdown_queries_open_the_list_first_then_try_distinctive_words(self):
         self.assertEqual(browser_apply.combo_queries("discipline", "Computer Software Engineering"),
                          ["Computer Software Engineering", "Software Engineering", "Engineering", "Computer"])
-        queries = browser_apply.combo_queries("school", "Universidad Nacional de Ejemplo (UEN)")
-        self.assertIn("UEN", queries)
+        queries = browser_apply.combo_queries("school", "Universidad Nacional del Centro de la Provincia de Buenos Aires (UNCPBA)")
+        self.assertIn("UNCPBA", queries)
 
     def test_values_the_page_does_not_keep_are_reported_and_a_slow_form_is_stuck(self):
         class Page:
@@ -601,7 +664,7 @@ class FieldClassificationTests(unittest.TestCase):
             def set_input_files(self, selector, path): pass
             def evaluate(self, script):
                 return self.body if "innerText" in script and "data-aja-idx" not in script else self.state
-        fills = [{"index": 0, "kind": "text", "key": "location", "label": "Current location", "value": "Rosario"},
+        fills = [{"index": 0, "kind": "text", "key": "location", "label": "Current location", "value": "Springfield"},
                  {"index": 1, "kind": "text", "key": "email", "label": "Email", "value": "a@b.c"},
                  {"index": 2, "kind": "file", "key": "resume_file", "label": "Resume", "value": "/x/cv.pdf"}]
         page = Page([{"idx": 0, "value": "", "checked": False, "display": "", "files": 0},
@@ -626,12 +689,12 @@ class FieldClassificationTests(unittest.TestCase):
 
     def test_option_matching_never_guesses(self):
         pick = browser_apply.pick_option
-        self.assertEqual(pick(["Rosariot, Morocco", "Rosario, Santa Fe, Argentina"], "location", "Rosario, Santa Fe, Argentina"), 1)
-        self.assertIsNone(pick(["Rosariot, Morocco", "Rosario, Jharkhand, India"], "location", "Rosario, Santa Fe, Argentina"))
-        self.assertEqual(pick(["Rosario, Gola, Ramgarh, Jharkhand, IND", "Rosario, Santa Fe, ARG"], "location", "Rosario, Santa Fe, Argentina"), 1)
+        self.assertEqual(pick(["Springfieldt, Morocco", "Springfield, Buenos Aires, Argentina"], "location", "Springfield, Buenos Aires, Argentina"), 1)
+        self.assertIsNone(pick(["Springfieldt, Morocco", "Springfield, Jharkhand, India"], "location", "Springfield, Buenos Aires, Argentina"))
+        self.assertEqual(pick(["Springfield, Gola, Ramgarh, Jharkhand, IND", "Springfield, Buenos Aires, ARG"], "location", "Springfield, Buenos Aires, Argentina"), 1)
         self.assertEqual(pick(["Bachelor's Degree", "Master's Degree"], "degree", "master"), 1)
-        self.assertIsNone(pick(["Aberystwyth University", "Oxford University"], "school", "Universidad Ejemplo Internacional"))
-        self.assertEqual(pick(["Universidad Ejemplo Internacional (UEI)"], "school", "Universidad Ejemplo Internacional"), 0)
+        self.assertIsNone(pick(["Aberystwyth University", "Oxford University"], "school", "Universidad Internacional de La Rioja"))
+        self.assertEqual(pick(["Universidad Internacional de La Rioja (UNIR)"], "school", "Universidad Internacional de La Rioja"), 0)
         self.assertEqual(pick(["January", "February"], "end_month", "February"), 1)
     def test_range_options_pick_the_one_bracket_holding_the_amount(self):
         pick = browser_apply.pick_option
@@ -647,9 +710,9 @@ class FieldClassificationTests(unittest.TestCase):
         from datetime import date
         profile = make_profile()
         profile.education = [
-            EducationEntry(degree="Master's Degree, Quantum Computing", institution="UEI", period="2025-03 - 2026-09", completed=False),
-            EducationEntry(degree="Master's Degree, Computer Software Engineering", institution="UEI", period="2025-02"),
-            EducationEntry(degree="Software Systems Engineer, Computer Science", institution="UEN", period="2018-03 - 2023-05"),
+            EducationEntry(degree="Master's Degree, Quantum Computing", institution="UNIR", period="2025-03 - 2026-09", completed=False),
+            EducationEntry(degree="Master's Degree, Computer Software Engineering", institution="UNIR", period="2025-02"),
+            EducationEntry(degree="Software Systems Engineer, Computer Science", institution="UNCPBA", period="2018-03 - 2023-05"),
         ]
         picked = browser_apply.pick_education(profile, today=date(2026, 11, 18))
         self.assertEqual((picked["degree"], picked["end_year"], picked["end_month"]), ("master", "2025", "February"))

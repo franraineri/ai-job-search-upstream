@@ -66,6 +66,7 @@ Runs never stop for a failed step. Read `python -m tools failures --owner agent 
 8. A user-facing tool gets an entry in `COMMANDS` in `tools/cli.py`, and a test.
 9. Never apply twice to one position: `db.find_prior_application` and the `skip_applied` pipeline step decide; do not bypass them.
 10. The form agent (`tools/form_agent.py`) never submits.
+9. Repository locations come from `tools.paths`; `AI_JOB_SEARCH_*` on/off switches and `.env` loading come from `tools.settings`. No hand-written `os.environ` flag parsing or `.env` parser. `ruff check tools` (CI job `lint`) bans `yaml.safe_load` and `requests.get` outside the gateway modules. `tests/test_architecture.py` fails on a new hand-built location or a direct `AI_JOB_SEARCH_*` read.
 
 ## Never commit
 

@@ -286,7 +286,10 @@ companies:
   - {name: "Taktile", ats_provider: "ashby", slug: "taktile", domain: "", focus: "discovered", notes: "Found by ats_prober (39 open postings, 9 remote software)."}
   - {name: "Gigs", ats_provider: "ashby", slug: "gigs", domain: "", focus: "discovered", notes: "Found by ats_prober (41 open postings, 6 remote software)."}
   - {name: "Invopop", ats_provider: "ashby", slug: "invopop", domain: "", focus: "discovered", notes: "Found by ats_prober (2 open postings, 2 remote software)."}
+  - {name: "Equal1", ats_provider: "ashby", slug: "equal1", domain: "", focus: "quantum", notes: "Silicon spin-qubit computers, Dublin. Found by ats_prober."}
   - {name: "PQShield", ats_provider: "greenhouse", slug: "pqshield", domain: "", focus: "discovered", notes: "Found by ats_prober (5 open postings, 0 remote software)."}
+  - {name: "Qrypt", ats_provider: "lever", slug: "qrypt", domain: "", focus: "discovered", notes: "Found by ats_prober (7 open postings, 0 remote software)."}
+  - {name: "Amazon (AWS Quantum)", ats_provider: "amazon", slug: "quantum", domain: "amazon.jobs", focus: "quantum", notes: "amazon.jobs search for quantum: AWS Center for Quantum Computing and Braket, incl. 2027 Masters internships. Ingest-only."}
   - name: "NVIDIA"
     ats_provider: "workday"
     slug: "nvidia.wd5/NVIDIAExternalCareerSite"
@@ -300,3 +303,7 @@ companies:
     domain: "meetiqm.com"
     focus: "quantum"
     notes: "Teamtailor career site (ingest only: apply on their site)."
+  - {name: "The Functionary", ats_provider: "smartrecruiters", slug: "thefunctionary", domain: "", focus: "discovered", notes: "Found by ats_prober (1 open postings, 0 remote software)."}
+  - {name: "FirstPrinciples", ats_provider: "greenhouse", slug: "firstprinciples", domain: "", focus: "discovered", notes: "Found by ats_prober (6 open postings, 1 remote software)."}
+  - {name: "Arqit", ats_provider: "greenhouse", slug: "arqitlimited", domain: "", focus: "discovered", notes: "Found by ats_prober (12 open postings, 0 remote software)."}
+  - {name: "Zero Point Motion", ats_provider: "teamtailor", slug: "zeropointmotion", domain: "", focus: "discovered", notes: "Found by ats_prober (13 open postings, 0 remote software)."}

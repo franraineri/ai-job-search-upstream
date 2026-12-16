@@ -150,6 +150,20 @@ claude
 
 `/setup` offers three paths: read your `documents/` folder if you have one populated (CV PDF, LinkedIn export, diplomas, reference letters, past applications), import a single CV pasted in chat, or walk through an interview. It auto-detects what you have and asks. Documents-folder mode is idempotent and safe to re-run as you add more material; see `documents/README.md` for the layout.
 
+#### Without an agent: three commands
+
+Your profile lives in one file, `profile/master_profile.yaml`. It is git-ignored, and so are your `documents/` folders, the database and `.env`.
+
+```bash
+cp profile/master_profile.example.yaml profile/master_profile.yaml   # 1. fill in identity, experience, skills (the example text blocks tailoring until you replace it)
+python -m tools preset apply qa-testing                              # 2. your role: search terms, companies, scoring keywords
+python -m tools run                                                  # 3. ingest, rank, digest; then `python -m tools next`
+```
+
+`python -m tools doctor` checks the setup and prints the fix for anything missing. `python -m tools selftest` runs the whole flow on three synthetic people (QA, backend, data) with no network and no model. Install the commit guard once with `pre-commit install`: `tools/privacy_scan.py` then refuses a commit that stages a LinkedIn export, a profile backup or any file containing your name, email or phone.
+
+Without a model, ranking uses a keyword heuristic that scores lower than a model does, so it shortlists at `heuristic_shortlist_threshold` (5.0) instead of `shortlist_threshold` (7.5). See [config/PREFERENCES.md](config/PREFERENCES.md).
+
 ### 4. Search for jobs
 
 ```bash
@@ -289,17 +303,10 @@ An agent can set up any role for you by following `.claude/skills/role-setup/SKI
 ```bash
 python tools/pipeline.py prepare --limit 3   # tailor CV + cover letter for the best 3 shortlisted
 python tools/tailor.py --job-id N            # tailor one specific job
-python tools/browser_apply.py --job-id N     # open form, pre-fill, stop before Submit (the default)
+python tools/browser_apply.py --job-id N     # open form, pre-fill, stop before Submit
 python tools/browser_apply.py --list         # list READY_TO_APPLY jobs
 python tools/preflight.py --job-id N         # review a prepared application before the form
 ```
-
-**Submitting.** By default `browser_apply.py` never clicks Submit: you review the form and send it yourself. Two opt-in modes can submit, and nothing submits unless you ask for it:
-
-- `browser_apply.py --job-id N --submit --confirm-company "<exact company name>"` submits that one application, only when every gate passes (the name you typed matches, no required field is empty, the pre-flight has no failed check and no HOLD, and a form was recognised).
-- `pipeline.py apply` (and `browser_apply.py --auto`) submits READY_TO_APPLY applications that pass the same gates, one per company. Add `--check` to fill and review without sending anything.
-
-It never solves CAPTCHAs and never answers a question that has no approved answer. Read [config/PREFERENCES.md](config/PREFERENCES.md) and run with `--check` first. The scheduled daily run (`python -m tools schedule`) only ingests, ranks and writes a digest; it never applies.
 
 **Forms.** Before opening a Greenhouse, Ashby or Lever form, `prepare` reads it through the ATS API and lists the required questions with no answer yet (`python tools/form_schema.py --job-id N`). An optional AI form agent (`tools/form_agent.py`, local Ollama or remote, off by default) can fill what the rules left; it never submits. What you type on a form you send is kept and reused on later forms.
 
@@ -353,6 +360,7 @@ Both modes block access to `profile/master_profile.yaml`, `job_search.db`, `.env
 ```bash
 tools/sandboxed_run.sh python -m unittest discover -s tests -t .
 python tools/lint_skills.py
+python -m tools selftest   # three synthetic people, end to end
 ```
 
 ## Customization
@@ -537,7 +545,7 @@ ai-job-search/
 │   ├── pipeline.py                    # Main CLI: run, status, next, prepare, digest
 │   ├── ranker.py                      # LLM-based job scoring (0–10)
 │   ├── tailor.py                      # CV + cover letter generation (Typst)
-│   ├── browser_apply.py               # Playwright form pre-fill (stops before Submit unless --submit/--auto)
+│   ├── browser_apply.py               # Playwright form pre-fill (stops before Submit)
 │   ├── preflight.py                   # Pre-submission review: exact checks + model review
 │   ├── form_probe.py                  # Read-only form inspector
 │   ├── external_forms.py              # Handle external form links (Typeform, etc.) from applications
@@ -545,6 +553,8 @@ ai-job-search/
 │   ├── agent_context.py               # JSON pipeline snapshot for session start
 │   ├── presets.py                     # Role presets: apply a specialty to search, companies and profile
 │   ├── config_loader.py               # Defaults plus git-ignored config/local overrides
+│   ├── paths.py                       # Every repository location in one place
+│   ├── settings.py                    # Typed AI_JOB_SEARCH_* switches and the .env loader
 │   ├── applications.py                # Registry of sent applications with stage timeline
 │   ├── application_tracker.py         # CSV tracking of sent applications with Gmail replies
 │   ├── gmail_inbox.py                 # Read-only Gmail IMAP scan for employer replies (no LLM)

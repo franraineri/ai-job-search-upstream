@@ -28,7 +28,8 @@ MAX_POSTING_CHARS = 1400
 MAX_CV_CHARS = 2200
 LETTER_WORDS = (110, 280)
 SIMILARITY_LIMIT = 0.8
-PLACEHOLDER = re.compile(r"\[[A-Z_ ]{3,}\]|\{\{|TODO|lorem ipsum|\bXXX\b", re.I)
+PLACEHOLDER = re.compile(
+    r"\[[A-Z_ ]{3,}\]|\{\{|TODO|lorem ipsum|\bXXX\b|(?-i:\bYour (?:Project|degree|university)\b)|One sentence on what it does", re.I)
 
 
 class PreflightReview(BaseModel):
@@ -186,6 +187,8 @@ def deterministic_checks(
         problems.append(f"The letter never names the company ({company}).")
     own = {e.company.casefold() for e in profile.experience} | {e.institution.casefold() for e in profile.education}
     own |= {w.casefold() for tool in profile.answer_bank.workplace_tools for w in [tool, *tool.split()]}
+    own |= {n.casefold() for n in [*(s.name for s in profile.skills), *(t for e in profile.experience for t in e.skills_used),
+                                    *(t for pr in profile.projects for t in pr.technologies)]}  # a company named like your tool (Docker)
     for other in other_companies:
         name = other.casefold()
         if len(other) > 4 and name != company.casefold() and name not in own and name not in title.casefold().replace(" ", "") \

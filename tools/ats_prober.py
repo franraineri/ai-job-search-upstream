@@ -40,7 +40,8 @@ from tools.net import BROWSER_UA, get_with_retry
 
 logger = get_logger("ats_prober")
 
-COMPANIES_PATH = ROOT_DIR / "config" / "companies.yaml"
+from tools.paths import COMPANIES_FILE
+COMPANIES_PATH = COMPANIES_FILE
 HEADERS = {"User-Agent": BROWSER_UA, "Accept": "application/json"}
 TIMEOUT = 12
 NAME_MATCH = 90  # similarity (0-100) between the ATS board name and the company name for `verified`

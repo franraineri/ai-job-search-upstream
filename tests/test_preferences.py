@@ -35,11 +35,11 @@ DESC = (
 )
 
 
-def eu_citizen_abroad(**overrides) -> CareerPreferences:
+def italian_in_argentina(**overrides) -> CareerPreferences:
     base = dict(
         work_authorization=WorkAuthorization(
-            citizenships=["PT"], current_country="BR",
-            authorized_regions=["EU", "EEA", "BR"], visa_possible_regions=["US", "CA", "AU", "UK", "NZ"],
+            citizenships=["IT"], current_country="AR",
+            authorized_regions=["EU", "EEA", "AR"], visa_possible_regions=["US", "CA", "AU", "UK", "NZ"],
         ),
         employment=EmploymentPreferences(penalties={"internship": 0.0, "part_time": 0.0, "contract": 0.0}),
         rules=ScreeningRules(
@@ -110,7 +110,7 @@ class RegionTests(unittest.TestCase):
 
 class AuthorizationTests(unittest.TestCase):
     def setUp(self):
-        self.prefs = eu_citizen_abroad()
+        self.prefs = italian_in_argentina()
 
     def assess(self, location, description=""):
         return prefmod.assess_work_authorization(self.prefs, location, description)
@@ -120,7 +120,7 @@ class AuthorizationTests(unittest.TestCase):
         self.assertEqual(self.assess("Remote", "Remote within the EU only.").penalty, 0.0)
 
     def test_home_country_is_authorized(self):
-        self.assertEqual(self.assess("Sao Paulo, Brazil").penalty, 0.0)
+        self.assertEqual(self.assess("Buenos Aires, Argentina").penalty, 0.0)
 
     def test_visa_regions_get_a_light_penalty_unless_sponsorship_is_refused(self):
         self.assertEqual(self.assess("Sydney, Australia").penalty, 1.0)
@@ -151,7 +151,7 @@ class EmploymentTests(unittest.TestCase):
         only_full_time = CareerPreferences(employment=EmploymentPreferences(accepted_types=["full_time"]))
         veto, _, _ = deterministic_screen(only_full_time, "Quantum Software Intern", "Remote", DESC)
         self.assertIn("not accepted", veto)
-        accepting = eu_citizen_abroad()
+        accepting = italian_in_argentina()
         veto, penalty, _ = deterministic_screen(accepting, "Quantum Software Intern", "Remote", DESC)
         self.assertIsNone(veto)
         self.assertEqual(penalty, 0.0)
@@ -160,7 +160,7 @@ class EmploymentTests(unittest.TestCase):
 class RuleModeTests(unittest.TestCase):
     def test_research_and_non_engineering_rules_can_be_switched_off(self):
         strict = CareerPreferences()
-        relaxed = eu_citizen_abroad()
+        relaxed = italian_in_argentina()
         research = evaluate("Quantum Algorithms Research Scientist", DESC + " A Ph.D. in physics is required.", prefs=relaxed)
         self.assertFalse(research.should_veto)
         self.assertTrue(evaluate("Quantum Algorithms Research Scientist", DESC + " A Ph.D. is required.", prefs=strict).should_veto)
@@ -175,24 +175,24 @@ class RuleModeTests(unittest.TestCase):
         self.assertLess(ev.overall_score, base)
 
     def test_management_penalty_for_this_user(self):
-        prefs = eu_citizen_abroad()
+        prefs = italian_in_argentina()
         manager = evaluate("Engineering Manager, Quantum Software", prefs=prefs)
         engineer = evaluate("Quantum Software Engineer", prefs=prefs)
         self.assertFalse(manager.should_veto)
         self.assertLess(manager.overall_score, engineer.overall_score)
 
     def test_hardware_stays_vetoed_for_this_user(self):
-        ev = evaluate("Cryogenic Test Engineer", "Operate a dilution refrigerator for qubit tests.", prefs=eu_citizen_abroad())
+        ev = evaluate("Cryogenic Test Engineer", "Operate a dilution refrigerator for qubit tests.", prefs=italian_in_argentina())
         self.assertTrue(ev.should_veto)
 
     def test_unpaid_roles_are_vetoed_only_when_paid_only(self):
         desc = DESC + " This is an unpaid internship."
-        self.assertTrue(evaluate("Quantum Software Intern", desc, prefs=eu_citizen_abroad()).should_veto)
-        paid_not_required = eu_citizen_abroad(employment=EmploymentPreferences(paid_only=False))
+        self.assertTrue(evaluate("Quantum Software Intern", desc, prefs=italian_in_argentina()).should_veto)
+        paid_not_required = italian_in_argentina(employment=EmploymentPreferences(paid_only=False))
         self.assertFalse(evaluate("Quantum Software Intern", desc, prefs=paid_not_required).should_veto)
 
     def test_internships_are_not_penalised_for_this_user(self):
-        prefs = eu_citizen_abroad()
+        prefs = italian_in_argentina()
         self.assertEqual(
             evaluate("Quantum Software Intern", prefs=prefs).overall_score,
             evaluate("Quantum Software Engineer", prefs=prefs).overall_score,
@@ -206,13 +206,13 @@ class RuleModeTests(unittest.TestCase):
         self.assertEqual(evaluate("Quantum Software Engineer", desc).veto_reason, CITIZENSHIP_VETO_REASON)
 
     def test_eu_posting_outscores_the_same_us_posting_for_an_eu_citizen(self):
-        prefs = eu_citizen_abroad()
+        prefs = italian_in_argentina()
         eu = evaluate("Quantum Software Engineer", location="Dublin, Ireland", prefs=prefs).overall_score
         us = evaluate("Quantum Software Engineer", location="Austin, USA", prefs=prefs).overall_score
         self.assertGreater(eu, us)
 
     def test_work_authorization_can_be_set_to_veto(self):
-        prefs = eu_citizen_abroad(rules=ScreeningRules(work_authorization=RuleSetting(mode="veto")))
+        prefs = italian_in_argentina(rules=ScreeningRules(work_authorization=RuleSetting(mode="veto")))
         self.assertTrue(evaluate("Quantum Software Engineer", location="Bangalore, India", prefs=prefs).should_veto)
         self.assertFalse(evaluate("Quantum Software Engineer", location="Dublin, Ireland", prefs=prefs).should_veto)
 
@@ -274,7 +274,7 @@ class LlmNormalizationTests(unittest.TestCase):
         return QuantumJobEvaluation(**base)
 
     def test_a_veto_for_a_rule_the_user_switched_off_is_lifted(self):
-        prefs = eu_citizen_abroad()
+        prefs = italian_in_argentina()
         ev = normalize_evaluation(self._ev(should_veto=True, veto_reason="Research role requiring a PhD",
                                            is_software_role=False, phd_requirement_analysis="strict_scientific_research"), prefs)
         self.assertFalse(ev.should_veto)
@@ -291,16 +291,16 @@ class LlmNormalizationTests(unittest.TestCase):
             self.assertTrue(kept.should_veto, reason)
 
     def test_a_veto_for_a_penalty_rule_becomes_a_score_penalty(self):
-        ev = normalize_evaluation(self._ev(should_veto=True, veto_reason="Management role: director"), eu_citizen_abroad())
+        ev = normalize_evaluation(self._ev(should_veto=True, veto_reason="Management role: director"), italian_in_argentina())
         self.assertFalse(ev.should_veto)
         self.assertEqual(ev.overall_score, 6.0)
 
     def test_vetoes_for_rules_still_on_are_kept(self):
-        ev = normalize_evaluation(self._ev(should_veto=True, veto_reason="Needs a US security clearance"), eu_citizen_abroad())
+        ev = normalize_evaluation(self._ev(should_veto=True, veto_reason="Needs a US security clearance"), italian_in_argentina())
         self.assertTrue(ev.should_veto)
 
     def test_hardware_flag_is_enforced_and_not_lifted_by_the_research_switch(self):
-        prefs = eu_citizen_abroad()
+        prefs = italian_in_argentina()
         ev = normalize_evaluation(self._ev(is_experimental_hardware=True, should_veto=True,
                                            veto_reason="Experimental hardware research role"), prefs)
         self.assertTrue(ev.should_veto)
@@ -308,12 +308,12 @@ class LlmNormalizationTests(unittest.TestCase):
     def test_strict_research_is_vetoed_only_when_the_rule_is_on(self):
         raw = self._ev(is_software_role=False, phd_requirement_analysis="strict_scientific_research")
         self.assertTrue(normalize_evaluation(raw, CareerPreferences()).should_veto)
-        self.assertFalse(normalize_evaluation(raw, eu_citizen_abroad()).should_veto)
+        self.assertFalse(normalize_evaluation(raw, italian_in_argentina()).should_veto)
 
 
 class OnsiteAbroadTests(unittest.TestCase):
     def prefs(self, **kw):
-        base = eu_citizen_abroad()
+        base = italian_in_argentina()
         base.relocation = kw.pop("relocation", False)
         for k, v in kw.items():
             setattr(base.rules, k, v)
@@ -335,7 +335,7 @@ class OnsiteAbroadTests(unittest.TestCase):
         p = self.prefs()
         for location in ("Remote, Canada", "Germany (Remote)", "Remote - Poland; Remote - Spain", "Remote, EU"):
             self.assertEqual(prefmod.onsite_abroad_effect(p, location, True), (False, 3.0), location)
-        for location in ("Remote, Global", "Remote", "Remote LATAM", "Remote, Brazil", "Worldwide"):
+        for location in ("Remote, Global", "Remote", "Remote LATAM", "Remote, Argentina", "Worldwide"):
             self.assertEqual(prefmod.onsite_abroad_effect(p, location, True), (False, 0.0), location)
 
     def test_a_region_in_the_title_locks_a_bare_remote_role(self):
@@ -360,7 +360,7 @@ class OnsiteAbroadTests(unittest.TestCase):
         self.assertEqual(prefmod.regions_in("Indonesia"), {"ID"})
         p = self.prefs()
         self.assertEqual(prefmod.onsite_abroad_effect(p, "Peru - Fully Remote", True), (False, 3.0))
-        self.assertEqual(prefmod.onsite_abroad_effect(p, "Brazil - Fully Remote", True), (False, 0.0))
+        self.assertEqual(prefmod.onsite_abroad_effect(p, "Argentina - Fully Remote", True), (False, 0.0))
 
     def test_country_locked_remote_roles_can_be_accepted(self):
         p = self.prefs()
@@ -380,7 +380,7 @@ class OnsiteAbroadTests(unittest.TestCase):
 
     def test_remote_home_country_unknown_and_relocation_cases_are_untouched(self):
         p = self.prefs()
-        for location, remote in (("Sao Paulo, Brazil", False), ("", False), ("Remote", None)):
+        for location, remote in (("Buenos Aires, Argentina", False), ("", False), ("Remote", None)):
             self.assertEqual(prefmod.onsite_abroad_effect(p, location, remote), (False, 0.0), (location, remote))
         self.assertNotEqual(prefmod.onsite_abroad_effect(p, "Delft, NL", None), (False, 0.0))  # no flag and no "remote": on-site
         self.assertEqual(prefmod.onsite_abroad_effect(self.prefs(relocation=True), "Delft, NL", False), (False, 0.0))
@@ -397,9 +397,9 @@ class OnsiteAbroadTests(unittest.TestCase):
 
 class PromptTests(unittest.TestCase):
     def test_prompt_reflects_the_configuration(self):
-        text = prefmod.describe_preferences(eu_citizen_abroad())
-        self.assertIn("citizenship PT", text)
-        self.assertIn("EU, EEA, BR", text)
+        text = prefmod.describe_preferences(italian_in_argentina())
+        self.assertIn("citizenship IT", text)
+        self.assertIn("EU, EEA, AR", text)
         self.assertIn("ignore this rule", text)
         self.assertIn("do NOT veto", text)
         self.assertIn("only paid positions", text)
@@ -411,7 +411,7 @@ class PromptTests(unittest.TestCase):
         prompt = yaml.safe_load((root / "config" / "prompts.yaml").read_text())["ranker"]["system_prompt"]
         self.assertIn("{{ preferences }}", prompt)
         self.assertIn("{{ candidate }}", prompt)
-        for personal in ("Qiskit", "PennyLane", "Ada", "IMMEDIATE VETO"):
+        for personal in ("Qiskit", "PennyLane", "Franco", "IMMEDIATE VETO"):
             self.assertNotIn(personal, prompt)
 
     def test_real_profile_is_git_ignored_and_only_the_example_is_committed(self):

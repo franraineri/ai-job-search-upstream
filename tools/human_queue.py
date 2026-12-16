@@ -18,16 +18,16 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from tools.cdp import DEFAULT_CDP_URL
 from tools.db import confirm_application, get_db, get_ready_application, init_db, mark_needs_human, needs_human_queue, reopen_application
 
-CDP = "http://127.0.0.1:9222"
 
 
 def open_manual(job_id: int, url: str, company: str, title: str, cdp_url: str, input_fn=input) -> str:
     """A site the tool may not fill: open the posting in the dedicated Chrome and the folder with the CV, letter and approved
     answers, then wait for one key. Returns 'applied' or 'pending'."""
     import subprocess
-    import yaml
+    from tools.config_loader import read_yaml
     with get_db() as conn:
         app = get_ready_application(conn, job_id)
     folder = Path(app["cv_path"]).parent if app else None
@@ -45,7 +45,7 @@ def open_manual(job_id: int, url: str, company: str, title: str, cdp_url: str, i
         subprocess.run(["open", str(folder)], capture_output=True)
         answers = folder / "answers.yaml"
         if answers.is_file():
-            for a in (yaml.safe_load(answers.read_text(encoding="utf-8")) or {}).get("answers", []):
+            for a in read_yaml(answers).get("answers", []):
                 print(f"  ready answer ({a.get('note', '')}): {str(a.get('answer', ''))[:160]}")
     from tools.browser_apply import notify
     notify(f"{company}: your turn", f"{title}. Posting and documents are open. Apply, then press Enter in the terminal.")
@@ -61,14 +61,27 @@ def open_manual(job_id: int, url: str, company: str, title: str, cdp_url: str, i
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("cmd", nargs="?", default="list", choices=["list", "open"])
+    parser.add_argument("cmd", nargs="?", default="list", choices=["list", "open", "refresh"])
     parser.add_argument("--job-id", type=int, action="append", help="only these jobs (repeatable)")
     parser.add_argument("--minutes", type=int, default=20, help="how long to wait for your Submit on each form")
-    parser.add_argument("--cdp-url", default=CDP)
+    parser.add_argument("--cdp-url", default=DEFAULT_CDP_URL)
     args = parser.parse_args(argv)
     init_db()
     with get_db() as conn:
         queue = [r for r in needs_human_queue(conn) if not args.job_id or r["job_id"] in args.job_id]
+    if args.cmd == "refresh":
+        from tools import tailor
+        from tools.db import STATUS_READY_TO_APPLY, get_shortlisted_for_tailoring
+        from tools.profile_manager import DEFAULT_PROFILE_FILE, load_profile
+        profile = load_profile(DEFAULT_PROFILE_FILE)
+        wanted = {r["job_id"] for r in queue}
+        with get_db() as conn:
+            jobs = [j for j in get_shortlisted_for_tailoring(conn, min_score=0, statuses=(STATUS_READY_TO_APPLY,)) if j["id"] in wanted]
+            for job in jobs:
+                result = tailor.tailor_job(conn, job, profile, review_model=False, keep_application=True)
+                print(f"job #{job['id']} {job['company_name']}: files regenerated ({', '.join(result['messages']) or 'checks ok'})")
+        print(f"{len(jobs)} of {len(queue)} queued application(s) now point at the new files")
+        return 0
     if args.cmd == "list" or not queue:
         for r in queue:
             print(f"job #{r['job_id']:<5} {r['company']} - {r['title']}\n           {r['notes'] or ''}")

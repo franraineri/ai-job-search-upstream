@@ -35,6 +35,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from tools.logger import get_logger
+from tools.settings import settings
 
 logger = get_logger("form_agent")
 
@@ -67,26 +68,27 @@ class Backend:
 
 
 def mode(override: Optional[str] = None) -> str:
-    value = (override or os.environ.get("AI_JOB_SEARCH_FORM_AGENT", "unrecognised")).strip().lower()
+    value = (override or settings().form_agent).strip().lower()
     return value if value in MODES else "off"
 
 
 def backend(name: Optional[str] = None) -> Backend:
     """The configured agent. Raises ValueError when the chosen one is not set up."""
-    choice = (name or os.environ.get("AI_JOB_SEARCH_FORM_AGENT_BACKEND", "local")).strip().lower()
-    model = os.environ.get("AI_JOB_SEARCH_FORM_AGENT_MODEL", "")
+    conf = settings()
+    choice = (name or conf.form_agent_backend).strip().lower()
+    model = conf.form_agent_model
     if choice == "local":
-        return Backend("local", LOCAL_URL, "ollama", model or os.environ.get("AI_JOB_SEARCH_LOCAL_MODEL", LOCAL_MODEL))
+        return Backend("local", LOCAL_URL, "ollama", model or conf.local_model or LOCAL_MODEL)
     if choice == "remote":
         if not os.environ.get("OPENAI_API_KEY"):
             raise ValueError("remote form agent needs OPENAI_API_KEY")
         return Backend("remote", os.environ.get("OPENAI_BASE_URL") or None, os.environ["OPENAI_API_KEY"],
-                       model or os.environ.get("AI_JOB_SEARCH_MODEL", "gpt-4o-mini"))
+                       model or conf.model)
     if choice == "custom":
-        url = os.environ.get("AI_JOB_SEARCH_FORM_AGENT_BASE_URL", "")
+        url = conf.form_agent_base_url
         if not url or not model:
             raise ValueError("custom form agent needs AI_JOB_SEARCH_FORM_AGENT_BASE_URL and AI_JOB_SEARCH_FORM_AGENT_MODEL")
-        return Backend("custom", url, os.environ.get("AI_JOB_SEARCH_FORM_AGENT_API_KEY", "none"), model)
+        return Backend("custom", url, conf.form_agent_api_key, model)
     raise ValueError(f"unknown form agent backend {choice!r} (local, remote or custom)")
 
 
@@ -237,7 +239,7 @@ def make_agent_client(chosen: Backend) -> Any:
     import instructor
     from openai import OpenAI
     client = OpenAI(api_key=chosen.api_key, base_url=chosen.base_url,
-                    timeout=float(os.environ.get("AI_JOB_SEARCH_LLM_TIMEOUT", "120")), max_retries=1)
+                    timeout=settings().llm_timeout, max_retries=1)
     local = bool(chosen.base_url and re.search(r"//(?:127\.0\.0\.1|localhost)[:/]", chosen.base_url))
     return instructor.from_openai(client, mode=instructor.Mode.JSON) if local else instructor.from_openai(client)
 

@@ -25,7 +25,8 @@ if str(ROOT_DIR) not in sys.path:
 from tools.applications import list_applications
 from tools.db import get_db, init_db
 
-DEFAULT_OUT = ROOT_DIR / "reports" / "applications_tracking.csv"
+from tools.paths import REPORTS_DIR
+DEFAULT_OUT = REPORTS_DIR / "applications_tracking.csv"
 FIELDS = ["postulacion_id", "puesto", "descripcion_puesto", "empresa", "descripcion_empresa",
           "requiere_respuesta", "detalle_respuesta", "estado_registro", "url_gmail", "url"]
 SENT, UNREGISTERED = "ENVIADA", "SIN REGISTRAR (hay acuse en Gmail)"

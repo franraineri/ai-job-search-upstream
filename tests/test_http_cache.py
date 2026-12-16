@@ -9,6 +9,7 @@ from unittest import mock
 import requests
 
 from tools import net
+from tools.settings import DEFAULT_CACHE_TTL
 
 
 class FakeSession:
@@ -61,7 +62,7 @@ class CachedGetTests(unittest.TestCase):
         os.environ["AI_JOB_SEARCH_HTTP_CACHE_TTL"] = "90"
         self.assertEqual(net.default_cache_ttl(), 90.0)
         os.environ["AI_JOB_SEARCH_HTTP_CACHE_TTL"] = "junk"
-        self.assertEqual(net.default_cache_ttl(), net.DEFAULT_CACHE_TTL)
+        self.assertEqual(net.default_cache_ttl(), DEFAULT_CACHE_TTL)
 
     def test_get_with_retry_uses_cached_getter(self):
         with mock.patch.dict(sys.modules, {"requests_cache": fake_module()}):

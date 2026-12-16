@@ -9,7 +9,6 @@ editing that YAML block and nothing else. This module is pure: it never touches 
 from __future__ import annotations
 
 import re
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Tuple, Dict, List, Optional, Set
@@ -20,7 +19,8 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 from tools.config_loader import read_yaml
 from tools.profile_schema import CareerPreferences, RuleSetting
 
-PROFILE_PATH = ROOT_DIR / "profile" / "master_profile.yaml"
+from tools.paths import PROFILE_FILE
+PROFILE_PATH = PROFILE_FILE
 
 EU = {"AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU",
       "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"}
@@ -271,8 +271,26 @@ def onsite_abroad_effect(prefs: CareerPreferences, location: str, is_remote: Opt
     setting = prefs.rules.onsite_abroad
     home = (prefs.work_authorization.current_country or "").upper()
     place = (location or "").strip()
-    if prefs.relocation or setting.mode == "off" or not home or not place:
+    if setting.mode == "off" or not home or not place:
         return False, 0.0
+    veto, penalty = _strict_location_effect(prefs, setting, home, place, is_remote, text)
+    if prefs.relocation and (veto or penalty):
+        excluded = {c.upper() for c in prefs.relocation_excluded_countries}
+        if not (excluded and regions_in(place) & excluded):
+            return relocation_pay_too_low(prefs, text), 0.0  # the candidate moves for it, if it pays enough
+    return veto, penalty
+
+
+def relocation_pay_too_low(prefs: CareerPreferences, text: str) -> bool:
+    """True when a role that needs moving states pay whose top is under `relocation_min_monthly`; unstated pay is accepted."""
+    if not prefs.relocation_min_monthly:
+        return False
+    pay = posted_monthly_pay(text)
+    return pay is not None and pay < prefs.relocation_min_monthly
+
+
+def _strict_location_effect(prefs: CareerPreferences, setting: Any, home: str, place: str, is_remote: Optional[bool],
+                            text: str) -> Tuple[bool, float]:
     flex = prefs.location_flex if location_flex_applies(prefs, text) else None
     if is_remote is None:  # boards that omit the flag: the location text says it, or the role is on-site
         is_remote = bool(re.search(r"remote|anywhere|worldwide|work from home|home based|global|distributed", place, re.IGNORECASE))
@@ -366,6 +384,51 @@ def posted_monthly_pay(description: str) -> Optional[float]:
             period = "hour" if high < 300 else "year" if high > 20000 else "month"
         monthly = high * HOURS_PER_MONTH if period in ("hour", "hr") else high / 12 if period in ("year", "yr", "annum", "annually") else high
         best = monthly if best is None else max(best, monthly)
+    if best is None:
+        best = posted_monthly_pay_eur(description)
+    return best
+
+
+_EU_NUMBER = r"\d{1,3}(?:[.,\u202f\u00a0 ]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?"
+_EU_PERIOD = (r"(hour|hr|heure|stunde|month|mo|mois|monat|mes|mese|year|yr|annum|an|jahr|año|anno|"
+              r"gross per month|brut par mois|brutto im monat)")
+EUR_PAY = re.compile(
+    r"(?:(?:€|EUR|£|GBP)\s*(" + _EU_NUMBER + r")\s*([kK])?|(" + _EU_NUMBER + r")\s*([kK])?\s*(?:€|EUR|euros?|£|GBP))"
+    r"\s*(?:gross\s*|brut\s*|brutto\s*)?(?:/|per|a|an|par|pro|al|por)?\s*" + _EU_PERIOD + r"?",
+    re.IGNORECASE,
+)
+
+
+def _eu_amount(raw: str) -> float:
+    digits = re.sub(r"[\u202f\u00a0 ]", "", raw)
+    if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", digits):
+        return float(re.sub(r"[.,]", "", digits))
+    return float(digits.replace(",", "."))
+
+
+def posted_monthly_pay_eur(description: str) -> Optional[float]:
+    """The highest EUR or GBP amount stated with pay context, per month, taken as equal to USD (the floors are rough)."""
+    best: Optional[float] = None
+    for m in EUR_PAY.finditer(description or ""):
+        context = description[max(0, m.start() - 120):m.end() + 40]
+        if not re.search(r"salary|salaire|gehalt|sueldo|stipendio|compensation|pay|stipend|gratification|remuneration|"
+                         r"rémunération|verg[uü]tung|indemnit|wage|per (?:hour|month|year)|/\s*(?:month|mois|monat|year|hour)",
+                         context, re.IGNORECASE):
+            continue
+        try:
+            amount = _eu_amount(m.group(1) or m.group(3)) * (1000 if (m.group(2) or m.group(4)) else 1)
+        except ValueError:
+            continue
+        period = (m.group(5) or "").lower()
+        if period in ("hour", "hr", "heure", "stunde"):
+            monthly = amount * HOURS_PER_MONTH
+        elif period in ("year", "yr", "annum", "an", "jahr", "año", "anno") or (not period and amount > 20000):
+            monthly = amount / 12
+        elif not period and amount < 100:
+            continue
+        else:
+            monthly = amount
+        best = monthly if best is None else max(best, monthly)
     return best
 
 
@@ -415,6 +478,15 @@ def describe_preferences(prefs: CareerPreferences) -> str:
         f"Employment types accepted: {', '.join(emp.accepted_types)}; "
         + ("only paid positions." if emp.paid_only else "unpaid positions are acceptable.")
     )
+    if prefs.relocation:
+        floor = f" if it pays at least {prefs.relocation_min_monthly:,.0f} (USD or EUR) per month" if prefs.relocation_min_monthly else ""
+        lines.append(
+            f"The candidate WILL relocate for an on-site or hybrid role abroad{floor}; a posting that does not state pay is fine. "
+            "Do NOT veto or lower a role for its location"
+            + (f", except in {', '.join(prefs.relocation_excluded_countries)}, where the candidate will not move"
+               if prefs.relocation_excluded_countries else "") + ". "
+            "Work-authorization rules still apply: no visa is needed in the regions listed as authorized."
+        )
     if not prefs.relocation:
         lines.append(
             f"The candidate will NOT relocate. On-site or hybrid postings outside {wa.current_country or 'their country'}, and remote "

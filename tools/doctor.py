@@ -8,14 +8,20 @@ import json
 import os
 import shutil
 import sys
+import time
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
+from dotenv import dotenv_values
+from tools.paths import ENV_FILE, REPORTS_DIR
 
 OK, WARN, FAIL = "ok", "warn", "fail"
+LOOP_LOG = REPORTS_DIR / "auto-loop.log"
+LOOP_STOP_FILE = REPORTS_DIR / "STOP_AUTO"
+LOOP_MAX_SILENCE_HOURS = 6
 
 
 def _result(name: str, status: str, detail: str, fix: str = "") -> Dict[str, str]:
@@ -66,7 +72,7 @@ def check_playwright() -> Dict[str, str]:
 
 
 def check_env_file() -> Dict[str, str]:
-    if (ROOT_DIR / ".env").exists():
+    if ENV_FILE.exists():
         return _result(".env", OK, "present")
     return _result(".env", WARN, "missing", "cp .env.example .env")
 
@@ -78,15 +84,8 @@ def check_llm_key() -> Dict[str, str]:
 
 
 def _env_file_has(key: str) -> bool:
-    path = ROOT_DIR / ".env"
-    if not path.exists():
-        return False
-    for line in path.read_text(encoding="utf-8").splitlines():
-        k, _, v = line.partition("=")
-        value = v.split("#", 1)[0].strip()
-        if k.strip() == key and value and not value.startswith("your_"):
-            return True
-    return False
+    value = (dotenv_values(ENV_FILE).get(key) or "").strip()
+    return bool(value) and not value.startswith("your_")
 
 
 def check_profile() -> Dict[str, str]:
@@ -97,6 +96,18 @@ def check_profile() -> Dict[str, str]:
     if profile_needs_setup():
         return _result("profile", FAIL, "profile still has the placeholder name", "Edit identity.name and the rest of profile/master_profile.yaml.")
     return _result("profile", OK, str(DEFAULT_PROFILE_FILE.relative_to(ROOT_DIR)))
+
+
+def check_auto_loop(log: Path = LOOP_LOG, stop_file: Path = LOOP_STOP_FILE, now: Optional[float] = None) -> Dict[str, str]:
+    if not log.exists():
+        return _result("auto loop", OK, "never started (optional)")
+    if stop_file.exists():
+        return _result("auto loop", OK, f"stopped on purpose ({stop_file.name} present)")
+    silent_hours = ((time.time() if now is None else now) - log.stat().st_mtime) / 3600
+    if silent_hours > LOOP_MAX_SILENCE_HOURS:
+        return _result("auto loop", WARN, f"no log line for {silent_hours:.1f} h; the loop is probably dead",
+                       "nohup caffeinate -i -s zsh reports/auto_loop.sh > /dev/null 2>&1 &")
+    return _result("auto loop", OK, f"last log line {silent_hours:.1f} h ago")
 
 
 OPTIONAL_SOURCE_KEYS = {"adzuna": ("ADZUNA_APP_ID", "ADZUNA_APP_KEY"), "jooble": ("JOOBLE_API_KEY",)}
@@ -138,7 +149,7 @@ def check_database() -> Dict[str, str]:
 
 CHECKS: List[Callable[[], Dict[str, str]]] = [
     check_python, check_packages, check_profile, check_env_file, check_llm_key,
-    check_database, check_job_sources, check_form_agent, check_typst, check_pdftotext, check_chrome, check_playwright,
+    check_database, check_auto_loop, check_job_sources, check_form_agent, check_typst, check_pdftotext, check_chrome, check_playwright,
 ]
 
 MARK = {OK: "OK  ", WARN: "WARN", FAIL: "FAIL"}

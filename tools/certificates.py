@@ -17,7 +17,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-DIPLOMAS_DIR = ROOT_DIR / "documents" / "diplomas"
+from tools.paths import DIPLOMAS_DIR  # noqa: E402
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg"}
 
 

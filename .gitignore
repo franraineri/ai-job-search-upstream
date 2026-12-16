@@ -142,3 +142,14 @@ config/local/
 .cache/
 .coverage
 coverage.xml
+# Personal exports and backups that sit next to the profile
+profile/master_profile.before-*.yaml
+profile/my_profile.yaml
+profile/*.csv
+*.yaml.bak
+/Profile.csv
+/Positions.csv
+/Connections.csv
+/Basic_LinkedInDataExport*.zip
+/Resume.docx
+/notes.md

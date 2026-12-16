@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from tools import browser_apply, form_probe
-from tools.browser_apply import application_url, classify_field, form_recognised, plan_fills
+from tools.browser_apply import application_url, classify_field, form_recognised, plan_fills, required_missing
 from tools.db import get_db, init_db, record_evaluation, record_tailored_documents, upsert_job
 from tools.form_probe import ProbeResult, analyse_fields, render
 
@@ -110,6 +110,35 @@ class ClassifierGuardTests(unittest.TestCase):
         self.assertEqual(classify_field("Current location location location-input"), "location")
 
 
+RECRUITEE = [
+    {"index": 0, "tag": "input", "type": "text", "descriptor": "Full name * Full name candidate.name input-candidate.name-radix-:R197l9r6l: name", "value": "", "required": True},
+    {"index": 1, "tag": "input", "type": "email", "descriptor": "Email address * Your email address candidate.email input-candidate.email-radix-:R1h7l9r6l: email", "value": "", "required": True},
+    {"index": 2, "tag": "input", "type": "tel", "descriptor": "Phone number * Your phone number candidate.phone input-candidate.phone-radix-:R1p7l9r6l: tel", "value": "+33", "required": True},
+    {"index": 3, "tag": "input", "type": "file", "descriptor": "CV or resume * candidate.cv input-candidate.cv-radix-:R1nl9r6l: off", "value": "", "required": True},
+    {"index": 4, "tag": "input", "type": "file", "descriptor": "Cover letter candidate.coverLetterFile input-candidate.coverLetterFile-radix-:R27l9r6lH1: off", "value": "", "required": False},
+]
+class RadixIdTests(unittest.TestCase):
+    def test_generated_radix_ids_do_not_push_a_simple_label_past_the_length_limit(self):
+        expected = ["full_name", "email", "phone", "resume_file", "cover_letter_file"]
+        got = [classify_field(f["descriptor"], f["tag"], f["type"]) for f in RECRUITEE]
+        self.assertEqual(got, expected)
+    def test_a_recruitee_form_is_fully_planned(self):
+        fills, left = plan_fills(RECRUITEE, ANSWERS, "cv.pdf", "letter.pdf")
+        self.assertEqual([f["key"] for f in fills], ["full_name", "email", "phone", "resume_file", "cover_letter_file"])
+        self.assertEqual(left, [])
+    def test_a_bare_calling_code_is_not_a_typed_phone_number(self):
+        fills, _ = plan_fills(RECRUITEE, ANSWERS, "cv.pdf", "letter.pdf")
+        self.assertIn("phone", [f["key"] for f in fills])
+        missing = required_missing(RECRUITEE, set())
+        self.assertTrue(any("Phone number" in m for m in missing), missing)
+    def test_a_real_phone_number_already_in_the_form_is_left_alone(self):
+        typed = [dict(f, value="+44 7700 900123") if f["type"] == "tel" else f for f in RECRUITEE]
+        fills, _ = plan_fills(typed, ANSWERS, "cv.pdf", "letter.pdf")
+        self.assertNotIn("phone", [f["key"] for f in fills])
+        self.assertFalse(any("Phone number" in m for m in required_missing(typed, set())))
+    def test_a_long_custom_question_is_still_left_to_the_person(self):
+        question = "Why do you want to work on fault tolerant quantum computing hardware candidate.q1 input-candidate.q1-radix-:R9l9r6l: off"
+        self.assertIsNone(classify_field(question))
 class RealFormTests(unittest.TestCase):
     def plan(self, fields):
         return plan_fills(fields, ANSWERS, "cv.pdf", "letter.pdf")

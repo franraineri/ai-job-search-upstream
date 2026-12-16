@@ -24,26 +24,27 @@ preferences:
 
 ## Reference
 
-| Key                           | Default                 | Meaning                                                                                   |
-|-------------------------------|-------------------------|-------------------------------------------------------------------------------------------|
-| `remote_only`                 | `true`                  | Keep only remote postings. Read by the JobSpy ingester                                    |
-| `shortlist_threshold`         | `7.5`                   | Minimum overall score (0 to 10) to shortlist a posting                                    |
-| `rules.hardware_lab`          | `veto`                  | Wet-lab, cryogenics, laser and cleanroom roles                                            |
-| `rules.research_phd`          | `veto`                  | Research-only roles that need a PhD                                                       |
-| `rules.non_engineering`       | `veto`                  | Sales, support, recruiting and operations                                                 |
-| `rules.management`            | `veto`                  | Manager, director and head-of titles                                                      |
-| `rules.citizenship_clearance` | `veto`                  | US citizenship or a security clearance. Skipped when `citizenships` includes `US`         |
-| `rules.unpaid`                | `veto`                  | Unpaid or volunteer positions. Only applies when `employment.paid_only` is true           |
-| `rules.work_authorization`    | `penalty`               | Postings tied to a region where you cannot work without a visa                            |
-| `employment.accepted_types`   | all four                | `full_time`, `part_time`, `internship`, `contract`. A posting of any other type is vetoed |
-| `employment.paid_only`        | `true`                  | Reject unpaid positions                                                                   |
-| `employment.penalties`        | `{internship: 2.0}`     | Points subtracted per employment type. Set `internship: 0` to treat internships equally   |
-| `seniority.senior_penalty`    | `1.0`                   | Points subtracted for senior and lead titles                                              |
-| `seniority.staff_penalty`     | `2.0`                   | Points subtracted for staff, principal and distinguished titles                           |
-| `scoring.domain_keywords`     | quantum computing terms | Terms that define your target field                                                       |
-| `scoring.skill_keywords`      | common software skills  | Skills that count as a match. List only what you can claim                                |
-| `scoring.domain_weight`       | `0.5`                   | Share of the score from field fit. `0` scores on engineering skills alone                 |
-| `scoring.remote_bonus`        | `0.5`                   | Points added to remote postings                                                           |
+| Key                             | Default                 | Meaning                                                                                   |
+|---------------------------------|-------------------------|-------------------------------------------------------------------------------------------|
+| `remote_only`                   | `true`                  | Keep only remote postings. Read by the JobSpy ingester                                    |
+| `shortlist_threshold`           | `7.5`                   | Minimum overall score (0 to 10) to shortlist a posting                                    |
+| `heuristic_shortlist_threshold` | `5.0`                   | Same, for postings scored by the keyword heuristic (no model). The heuristic scores lower |
+| `rules.hardware_lab`            | `veto`                  | Wet-lab, cryogenics, laser and cleanroom roles                                            |
+| `rules.research_phd`            | `veto`                  | Research-only roles that need a PhD                                                       |
+| `rules.non_engineering`         | `veto`                  | Sales, support, recruiting and operations                                                 |
+| `rules.management`              | `veto`                  | Manager, director and head-of titles                                                      |
+| `rules.citizenship_clearance`   | `veto`                  | US citizenship or a security clearance. Skipped when `citizenships` includes `US`         |
+| `rules.unpaid`                  | `veto`                  | Unpaid or volunteer positions. Only applies when `employment.paid_only` is true           |
+| `rules.work_authorization`      | `penalty`               | Postings tied to a region where you cannot work without a visa                            |
+| `employment.accepted_types`     | all four                | `full_time`, `part_time`, `internship`, `contract`. A posting of any other type is vetoed |
+| `employment.paid_only`          | `true`                  | Reject unpaid positions                                                                   |
+| `employment.penalties`          | `{internship: 2.0}`     | Points subtracted per employment type. Set `internship: 0` to treat internships equally   |
+| `seniority.senior_penalty`      | `1.0`                   | Points subtracted for senior and lead titles                                              |
+| `seniority.staff_penalty`       | `2.0`                   | Points subtracted for staff, principal and distinguished titles                           |
+| `scoring.domain_keywords`       | quantum computing terms | Terms that define your target field                                                       |
+| `scoring.skill_keywords`        | common software skills  | Skills that count as a match. List only what you can claim                                |
+| `scoring.domain_weight`         | `0.5`                   | Share of the score from field fit. `0` scores on engineering skills alone                 |
+| `scoring.remote_bonus`          | `0.5`                   | Points added to remote postings                                                           |
 
 ## Work authorization
 
@@ -52,9 +53,9 @@ Remote postings are often tied to a country. Say where you can work and the rank
 ```yaml
 preferences:
   work_authorization:
-    citizenships: ["PT"]
-    current_country: "BR"
-    authorized_regions: ["EU", "EEA", "BR"]        # no visa needed
+    citizenships: ["IT"]
+    current_country: "AR"
+    authorized_regions: ["EU", "EEA", "AR"]        # no visa needed
     visa_possible_regions: ["US", "CA", "AU", "UK"] # you would apply for a visa
     visa_region_penalty: 1.0
     unauthorized_region_penalty: 2.0

@@ -1,7 +1,5 @@
 # Plan Técnico Definitivo: Arquitectura Multi-Agente Desacoplada con Enfoque Human-in-the-Loop (HITL) para `ai-job-search`
 
-> **Nota de actualización.** Este documento describe el diseño original, con *Human-in-the-Loop* estricto (el sistema se detenía siempre antes de Submit). Después se agregaron modos de envío opcionales (`--submit`, `--auto` y `pipeline.py apply`), que están desactivados por defecto. Donde este plan dice que la herramienta nunca envía, describe el comportamiento por defecto. El estado actual está en el README.
-
 ## 1. Resumen Ejecutivo y Visión Arquitectónica
 
 El proyecto `ai-job-search` evoluciona hacia una plataforma de grado de producción diseñada para un objetivo estratégico específico: **conseguir el primer empleo como Ingeniero de Software con especialización en Computación Cuántica (Quantum Software Engineer)**.
@@ -283,7 +281,7 @@ Objetivo: Eliminar el esfuerzo repetitivo de rellenar formularios multipágina m
 #### Notas de implementación (Sprints 4 y 5)
 
 - `tools/tailor.py` es determinista: solo reordena contenido del perfil maestro y descarta habilidades que el perfil no respalda. Ajusta fuente y márgenes hasta que el CV entre en una página y luego corre `verify_pdf` y `verify_layout`.
-- `tools/browser_apply.py` usa Playwright directo (Chrome headed, perfil dedicado) en lugar de `browser-use`: el relleno es por reglas, sin LLM. Por defecto no envía el formulario: se detiene antes de Submit. Los modos opcionales `--submit --confirm-company` y `--auto` (y `pipeline.py apply`) sí lo envían, solo si se piden y pasan todos los controles. No resuelve CAPTCHAs, no contesta preguntas sin una respuesta aprobada y sus únicos clics son en listas desplegables y, si se habilita, en Submit. `APPLIED` se registra cuando el usuario escribe `applied` tras enviar, o cuando un envío automático detecta la página de confirmación.
+- `tools/browser_apply.py` usa Playwright directo (Chrome headed, perfil dedicado) en lugar de `browser-use`: el relleno es por reglas, sin LLM. Nunca hace clic, no resuelve CAPTCHAs y deja sin tocar selects, textareas, radios y checkboxes. `APPLIED` solo se registra si el usuario escribe `applied` tras enviar el formulario él mismo.
 - Flujo: `python tools/ranker.py` -> `python tools/tailor.py` -> `python tools/browser_apply.py --list` -> `python tools/browser_apply.py --job-id N`.
 
 #### Operación y robustez

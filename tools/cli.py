@@ -21,9 +21,12 @@ COMMANDS: Dict[str, Tuple[str, List[str], str]] = {
     "context": ("tools.agent_context", [], "JSON snapshot of the pipeline state."),
     "rank": ("tools.ranker", [], "Score new jobs."),
     "tailor": ("tools.tailor", [], "Build the CV and cover letter for one job."),
+    "review": ("tools.cv_review", [], "Review a tailored CV against its posting: coverage, gaps, questions."),
+    "certs": ("tools.certificates", [], "One PDF with every certificate in documents/diplomas."),
     "fill": ("tools.browser_apply", [], "Pre-fill one application form."),
     "probe": ("tools.form_probe", [], "Read-only probe of a live application form."),
-    "braintrust": ("tools.braintrust_apply", [], "Braintrust jobs through your logged-in Chrome (dry run by default)."),
+    "form": ("tools.open_application", [], "Send the CV through a company's own open-application form."),
+    "braintrust": ("tools.braintrust_apply", [], "Braintrust jobs: list, apply, backfill."),
     "bank": ("tools.answer_bank", [], "Answer bank: gaps, suggest."),
     "apps": ("tools.applications", [], "Registry of sent applications."),
     "track": ("tools.application_tracker", [], "CSV tracking with reply status."),
@@ -38,6 +41,10 @@ COMMANDS: Dict[str, Tuple[str, List[str], str]] = {
     "mcp": ("tools.mcp_server", [], "MCP server over stdio."),
     "doctor": ("tools.doctor", [], "Check the local setup: tools, profile, keys."),
     "failures": ("tools.failures", [], "Failures recorded by runs: list, show, retry, resolve."),
+    "checkpoint": ("tools.checkpoint", [], "Resumable runs: begin, step, done, finish, status."),
+    "report": ("tools.html_report", [], "HTML dashboard of the search."),
+    "selftest": ("tools.selftest", [], "End-to-end check with synthetic people (no network, no model)."),
+    "eval": ("tools.eval_ranker", [], "Score the ranker against labelled jobs."),
 }
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help="ai-job-search command line.")

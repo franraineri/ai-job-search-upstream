@@ -190,7 +190,7 @@ def compose_letter(
     if len(chosen) > 1:
         paragraphs.append(chosen[1].sentence)
     fit = fit_paragraph(profile, title, posting)
-    for item in chosen:  # "At Acme Corp, ..." already opened the letter; do not introduce the same employer twice
+    for item in chosen:  # "At Globant, ..." already opened the letter; do not introduce the same employer twice
         if fit and fit.startswith(f"At {item.label} "):
             fit = fit[len(f"At {item.label} "):]
             fit = fit[0].upper() + fit[1:]

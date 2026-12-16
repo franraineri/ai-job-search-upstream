@@ -32,6 +32,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from pydantic import BaseModel, Field
 
+from tools.config_loader import read_yaml
 from tools.profile_schema import BankEntry, FormAnswer, MasterProfile, Stance
 from tools.prompts import render as render_prompt
 
@@ -44,7 +45,7 @@ TOPICS: List[Tuple[str, str]] = [
     ("learning", r"learn(?:ed|t)? (?:a )?new|learn quickly|picked up|aprend"),
     ("conflict", r"conflict|disagree|disagreement|difficult (?:colleague|coworker|stakeholder)|conflicto|desacuerdo"),
     ("teamwork_mentoring", r"mentor|teach|team ?work|collaborat|lead(?:ership)?|equipo|ense[ñn]"),
-    ("motivation", r"^\s*why [\w .&'-]{2,40}\?|caught your attention|made you (?:want to )?apply|excited (?:to apply|about this)|why (?:you'?re|you are) (?:applying|excited)|why (?:do you want|are you interested|us|this|join)|what (?:attracts|excites|interests)|what'?s exciting|exciting (?:to|about) you|why (?:do you want to )?join|motivat|interest(?:ed)? in|por qu[eé]|te interesa|motiva"),
+    ("motivation", r"^\s*why [\w .&'-]{2,40}\?|caught your attention|made you (?:want to )?apply|excited (?:to apply|about this)|why (?:you'?re|you are) (?:applying|excited)|why (?:do you want|are you interested|us|this|join)|why you(?:'d| would)? (?:like|want) to (?:join|work)|(?:a few|some) lines (?:on |about )?why|what (?:attracts|excites|interests)|what'?s exciting|exciting (?:to|about) you|why (?:do you want to )?join|motivat|interest(?:ed)? in|por qu[eé]|te interesa|motiva"),
     ("strengths", r"strength|sets you apart|why (?:should we )?hire|what makes you|fortaleza|diferencia"),
     ("about_me", r"^\s*tell us more\b|tell us about you\b|about yourself|introduce yourself|anything else|anything (?:you'?d|you would) like to (?:share|add|tell)|share with the hiring|additional information|cover letter|sobre (?:vos|ti|usted)|pres[eé]ntate|informaci[oó]n adicional"),
     ("tech_stack", r"(?:programming )?languages(?: and frameworks)?|frameworks (?:have you|do you)|tech(?:nology)? stack|which technologies|lenguajes|tecnolog[ií]as"),
@@ -124,6 +125,33 @@ def rating_scale(labels: Sequence[str]) -> Optional[List[int]]:
         return None
     values = [int(m.group(1)) for m in numbers]
     return values if values == list(range(values[0], values[0] + len(values))) else None
+
+
+WORD_LEVELS = [re.compile(r"^\s*(?:basic|beginner|novice|elementary|familiar)\b", re.I),
+               re.compile(r"^\s*(?:intermediate|working|proficient|good)\b", re.I),
+               re.compile(r"^\s*(?:advanced|strong|very good)\b", re.I),
+               re.compile(r"^\s*(?:expert|excellent|mastery)\b", re.I)]
+PROFICIENCY_LEVEL = {"familiar": 0, "basic": 0, "beginner": 0, "intermediate": 1, "proficient": 1, "advanced": 2, "expert": 3}
+
+
+def word_scale(labels: Sequence[str]) -> Optional[List[int]]:
+    """Level per option when a radio group is a word scale (Basic / Intermediate / Advanced [/ Expert]), else None."""
+    levels = [next((n for n, rx in enumerate(WORD_LEVELS) if rx.search(l or "")), None) for l in labels]
+    return levels if len(levels) >= 2 and None not in levels and len(set(levels)) == len(levels) else None
+
+
+def skill_level(profile: MasterProfile, question: str) -> Optional[int]:
+    """The candidate's level for the skills a rating question names, from the profile's declared proficiency: the lowest of
+    the named skills the profile has; 0 (the lowest option) when it names a technology the profile does not list at all;
+    None when the question names no technology (a person decides)."""
+
+    q = question.casefold()
+    known = [(s.name, PROFICIENCY_LEVEL.get((s.proficiency or "").casefold())) for s in profile.skills]
+    hits = [lvl for name, lvl in known if lvl is not None and re.search(r"(?<![\w.])" + re.escape(name.casefold().removesuffix(".js")) + r"(?:\.js)?(?![\w])", q)]
+    if hits:
+        return min(hits)  # "Node.js and TypeScript": the weaker of the two is the honest level
+    named = re.search(r"experience (?:with|in|using) ([\w.+#-]{2,30})", q)
+    return 0 if named else None
 
 
 def rated_level(profile: MasterProfile, question: str) -> Optional[int]:
@@ -294,6 +322,9 @@ def localized(stance: Any, lang: str) -> str:
     if stance.answer in ("Yes", "No") and lang != "en":
         return {"es": "Sí", "pt": "Sim", "fr": "Oui", "de": "Ja", "it": "Sì"}.get(lang, "Yes") if stance.answer == "Yes" else {"pt": "Não", "fr": "Non", "de": "Nein"}.get(lang, "No")
     return stance.answer
+
+
+QUANTUM_JOB = re.compile(r"quantum|qubit|qiskit|pennylane", re.I)
 
 
 def entries_for(profile: MasterProfile, topics: Sequence[str]) -> List[BankEntry]:
@@ -538,7 +569,7 @@ def plain_wording(text: str) -> str:
 
 
 def misattributed_skills(text: str, profile: MasterProfile) -> List[str]:
-    """Skills a sentence ties to an employer that never used them ("At Acme Corp, I developed ... Python"). The skill may be
+    """Skills a sentence ties to an employer that never used them ("At Globant, I developed ... Python"). The skill may be
     real elsewhere in the profile; at that employer it is an invention."""
     skills = {sk.name for sk in profile.skills} | {t for e in profile.experience for t in e.skills_used} \
         | {t for pr in profile.projects for t in pr.technologies}
@@ -693,6 +724,13 @@ def answer_form(
         question = short_label(group[0][0].get("group") or "", limit=300)
         stance = stance_for(profile, question, question_regions(question, regions)) if question else None
         scale = rating_scale([label for _, label in group])
+        words = word_scale([label for _, label in group]) if stance is None and not scale and question else None
+        level = skill_level(profile, question) if words else None
+        if words and level is not None:
+            choice = min(range(len(words)), key=lambda i: (abs(words[i] - level), -words[i]))
+            ticks.append(group[choice][0]["index"])
+            report.append(f"rating (declared proficiency): {question[:50]} -> {group[choice][1]}")
+            continue
         if stance is None and scale and question:
             level = rated_level(profile, question)
             how = "your rating"
@@ -711,8 +749,27 @@ def answer_form(
         if choice is not None:
             ticks.append(group[choice][0]["index"])
             report.append(f"{stance.id}: {question[:50]} -> {group[choice][1]}")
+    # A pick-any question whose options include the stance's answer word for word ("No" among a list of countries): tick that one.
+    box_groups: Dict[str, List[Tuple[Dict[str, Any], str]]] = {}
     for field, label in zip(fields, labels):
-        if field.get("type") == "radio":
+        if field.get("type") == "checkbox" and field.get("group") and field.get("index") not in skip:
+            box_groups.setdefault(field["group"], []).append((field, label))
+    grouped_boxes: set = set()
+    for question_text, group in box_groups.items():
+        if len(group) < 2:
+            continue
+        question = short_label(question_text, limit=300)
+        stance = stance_for(profile, question, question_regions(question, regions))
+        if stance is None:
+            continue
+        wanted = localized(stance, lang).strip().casefold()
+        hit = next(((f, l) for f, l in group if (f.get("descriptor") or "").strip().casefold() == wanted), None)
+        if hit is not None:
+            ticks.append(hit[0]["index"])
+            report.append(f"{stance.id}: {question[:50]} -> {hit[1]}")
+            grouped_boxes |= {f["index"] for f, _ in group}
+    for field, label in zip(fields, labels):
+        if field.get("type") == "radio" or field.get("index") in grouped_boxes:
             continue
         if field.get("index") in skip or field.get("value") or not label or field.get("type") == "file":
             continue
@@ -784,6 +841,8 @@ def answer_form(
                 continue
         topics = topics_of(label)
         entries = entries_for(profile, topics) if topics else []
+        if entries and QUANTUM_JOB.search(f"{job.get('title', '')} {job.get('company', '')} {(job.get('description') or '')[:3000]}"):
+            entries = sorted(entries, key=lambda e: not e.id.startswith("qc_"))  # the quantum-specific text first on a quantum role
         if not entries and own_words and OPEN_QUESTION.search(normalize_question(label)):
             subjects = {w for w in re.findall(r"[a-z+#]{3,}", label.casefold()) if w not in OVERLAP_STOP and w not in STOPWORDS.get(lang, set())}
             named = [e for e in entries_by_overlap(profile, label) if any(re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", e.text, re.I)
@@ -924,13 +983,21 @@ def learn_answers(profile: MasterProfile, snapshot: Sequence[Dict[str, Any]], sk
     return {"job": added_job, "bank": added_bank}
 
 
+def gap_covered(profile: MasterProfile, question: str, topics: str = "") -> bool:
+    """True when an approved stance now answers this recorded gap, or approved entries exist for its topics."""
+    stance = stance_for(profile, question, set())
+    if stance is not None and stance.approved:
+        return True
+    wanted = [t for t in (topics or "").split(",") if t]
+    return bool(wanted) and bool(entries_for(profile, wanted))
+
+
 def load_job_answers(folder: Path) -> List[FormAnswer]:
     """Approved answers you wrote for one application, in answers.yaml beside its documents. They win over the bank."""
-    import yaml
     path = folder / "answers.yaml"
     if not path.is_file():
         return []
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    data = read_yaml(path)
     out: List[FormAnswer] = []
     for item in data.get("answers", []):
         try:
@@ -1014,7 +1081,8 @@ def _main() -> int:
     parser = argparse.ArgumentParser(description="Manage the answer bank")
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("show")
-    sub.add_parser("gaps")
+    gaps_cmd = sub.add_parser("gaps", help="Questions nothing answered, minus those a stance or approved entry now covers")
+    gaps_cmd.add_argument("--all", action="store_true", help="Also list gaps the bank already covers")
     sub.add_parser("audit")
     suggest = sub.add_parser("suggest", help="Generate candidate answers for gaps using the profile (requires LLM)")
     suggest.add_argument("--limit", type=int, default=5, help="How many gaps to suggest for (highest frequency first)")
@@ -1038,9 +1106,12 @@ def _main() -> int:
         with get_db() as conn:
             conn.execute("CREATE TABLE IF NOT EXISTS answer_gaps (question TEXT PRIMARY KEY, topics TEXT, count INTEGER DEFAULT 1, last_company TEXT, last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
             rows = conn.execute("SELECT question, topics, count, last_company FROM answer_gaps ORDER BY count DESC, last_seen DESC").fetchall()
-        for r in rows:
+        open_rows = [r for r in rows if args.all or not gap_covered(profile, r["question"], r["topics"] or "")]
+        for r in open_rows:
             print(f"  x{r['count']:<3} [{r['topics'] or 'no topic'}] {r['question'][:110]}  ({r['last_company']})")
-        print(f"{len(rows)} gap(s). Add an answer with: python3 tools/answer_bank.py add --topics <topic> --text \"...\"")
+        hidden = len(rows) - len(open_rows)
+        print(f"{len(open_rows)} gap(s)" + (f" ({hidden} already covered by the bank, --all to list them)" if hidden else "")
+              + ". Add an answer with: python3 tools/answer_bank.py add --topics <topic> --text \"...\"")
     elif args.cmd == "audit":
         problems = audit(profile)
         print("\n".join(problems) or "answer bank is consistent with the profile")
@@ -1076,9 +1147,9 @@ def _main() -> int:
             suggestion = suggest_for_gap(q, profile, gateway=gateway)
             if suggestion:
                 topics_str = topics_hint or "about_me"
-                print(f"  Suggested answer:")
+                print("  Suggested answer:")
                 print(f"    {suggestion}")
-                print(f"  To add it:")
+                print("  To add it:")
                 print(f'    python3 tools/answer_bank.py add --topics "{topics_str}" --text "{suggestion}"')
             else:
                 print("  (could not generate a suggestion)")

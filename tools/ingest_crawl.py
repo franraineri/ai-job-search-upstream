@@ -19,7 +19,8 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-CONFIG_PATH = ROOT_DIR / "config" / "portals.yaml"
+from tools.paths import PORTALS_FILE
+CONFIG_PATH = PORTALS_FILE
 
 from tools.db import backup_db, flagged_verdict, get_db, init_db, upsert_job
 from tools.config_loader import load_layered

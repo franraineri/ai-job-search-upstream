@@ -9,15 +9,15 @@ AI_JOB_SEARCH_HTTP_CACHE_TTL sets the default lifetime in seconds, `cache_ttl=0`
 
 from __future__ import annotations
 
-import os
 import time
-from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 import requests
+from tenacity import RetryCallState, Retrying, retry_if_exception_type, retry_if_result, stop_after_attempt, wait_exponential
+from tools.paths import HTTP_CACHE_DIR
+from tools.settings import settings
 
-CACHE_PATH = Path(__file__).resolve().parent.parent / ".cache" / "http"
-DEFAULT_CACHE_TTL = 1800.0
+CACHE_PATH = HTTP_CACHE_DIR
 _session: Any = None
 
 RETRY_STATUS = {429, 500, 502, 503, 504}
@@ -47,12 +47,9 @@ def _retry_after(response: Any, cap: float) -> Optional[float]:
 
 
 def _cache_enabled() -> bool:
-    return os.environ.get("AI_JOB_SEARCH_HTTP_CACHE", "on").strip().lower() not in {"off", "0", "false", "no"}
+    return settings().http_cache
 def default_cache_ttl() -> float:
-    try:
-        return max(0.0, float(os.environ.get("AI_JOB_SEARCH_HTTP_CACHE_TTL", DEFAULT_CACHE_TTL)))
-    except ValueError:
-        return DEFAULT_CACHE_TTL
+    return max(0.0, settings().http_cache_ttl)
 def cached_get(ttl: Optional[float] = None) -> Callable[..., Any]:
     """`requests.get`, or a disk-cached equivalent when caching is on, `requests-cache` is installed and ttl > 0."""
     global _session
@@ -69,13 +66,21 @@ def cached_get(ttl: Optional[float] = None) -> Callable[..., Any]:
                                                 allowable_methods=("GET",), stale_if_error=True)
     session = _session
     return lambda url, **kwargs: session.get(url, expire_after=lifetime, **kwargs)
+def _is_retryable(response: Any) -> bool:
+    return getattr(response, "status_code", None) in RETRY_STATUS
+def _wait_strategy(backoff: float, max_wait: float) -> Callable[[RetryCallState], float]:
+    exponential = wait_exponential(multiplier=backoff, max=max_wait)
+    def wait(state: RetryCallState) -> float:
+        outcome = state.outcome
+        hinted = None if outcome is None or outcome.failed else _retry_after(outcome.result(), max_wait)
+        return exponential(state) if hinted is None else hinted
+    return wait
+
+
 def hard_deadline(timeout: float) -> float:
     """Wall-clock limit for one request. `requests`' timeout is per socket read, so a server that keeps a connection open
     and trickles bytes never trips it; this bounds the whole call (AI_JOB_SEARCH_HTTP_DEADLINE overrides, 0 disables)."""
-    try:
-        configured = float(os.environ.get("AI_JOB_SEARCH_HTTP_DEADLINE", "") or -1)
-    except ValueError:
-        configured = -1
+    configured = settings().http_deadline
     return configured if configured >= 0 else max(30.0, timeout * 4)
 
 
@@ -115,25 +120,16 @@ def get_with_retry(
     sleep: Callable[[float], None] = time.sleep,
 ) -> Any:
     """GET `url`, retrying transient failures. Returns the last response, or raises the last network error."""
-    get = get or cached_get(cache_ttl)
-    last_error: Optional[Exception] = None
-    response: Any = None
-    for attempt in range(1, attempts + 1):
-        wait: Optional[float] = None
-        try:
-            response = _call_with_deadline(lambda: get(url, headers=headers, params=params, timeout=timeout), hard_deadline(timeout))
-        except (requests.ConnectionError, requests.Timeout) as exc:
-            last_error, response = exc, None
-        else:
-            last_error = None
-            if response.status_code not in RETRY_STATUS:
-                return response
-            wait = _retry_after(response, max_wait)
-        if attempt < attempts:
-            sleep(wait if wait is not None else min(max_wait, backoff * 2 ** (attempt - 1)))
-    if last_error is not None:
-        raise last_error
-    return response
+    retrying = Retrying(
+        stop=stop_after_attempt(attempts),
+        wait=_wait_strategy(backoff, max_wait),
+        retry=retry_if_exception_type((requests.ConnectionError, requests.Timeout)) | retry_if_result(_is_retryable),
+        retry_error_callback=lambda state: state.outcome.result(),
+        sleep=sleep,
+    )
+    fetch = get or cached_get(cache_ttl)
+    deadline = hard_deadline(timeout)
+    return retrying(lambda u, **kw: _call_with_deadline(lambda: fetch(u, **kw), deadline), url, headers=headers, params=params, timeout=timeout)
 
 
 def redirect_target(url: str, *, headers: Optional[Dict[str, str]] = None, timeout: float = 15,

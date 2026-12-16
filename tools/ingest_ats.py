@@ -18,7 +18,8 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-CONFIG_PATH = ROOT_DIR / "config" / "companies.yaml"
+from tools.paths import COMPANIES_FILE
+CONFIG_PATH = COMPANIES_FILE
 
 from tools.db import backup_db, check_company_cooldown, flagged_verdict, get_db, init_db, upsert_job
 from tools.config_loader import load_layered

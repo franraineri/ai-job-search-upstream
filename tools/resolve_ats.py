@@ -10,7 +10,7 @@ pages do not expose that link to a plain HTTP client (login walls, Cloudflare, r
             Only a board whose name matches the company is trusted (see tools/ats_prober.py).
 
 A resolved job keeps its score and status; only its `url` and `portal` change, so `browser_apply` sees an approved host.
-Companies with no public board stay as they are (apply by hand). Board lookups are cached in reports/ats_board_cache.json.
+Companies with no public board stay as they are (apply by hand). Board lookups are cached in the project database (artifact ats_board_cache).
 
     python3 tools/resolve_ats.py                 # resolve SHORTLISTED jobs whose URL is not on an approved ATS host
     python3 tools/resolve_ats.py --job-id 3337   # one job
@@ -33,6 +33,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from tools import ats_providers as ats
+from tools.checkpoint import recall, remember
 from tools.config_loader import load_layered
 from tools.db import get_db, normalize_company_name, update_job_source
 from tools.dedupe import titles_match
@@ -41,7 +42,8 @@ from tools.net import get_with_retry, redirect_target
 
 logger = get_logger("resolve_ats")
 
-CACHE_PATH = ROOT_DIR / "reports" / "ats_board_cache.json"
+from tools.paths import COMPANIES_FILE, REPORTS_DIR
+CACHE_PATH = REPORTS_DIR / "ats_board_cache.json"
 CACHE_TTL_DAYS = 14
 JOB_RETRY_DAYS = 7         # an unresolved job is tried again after this long, not on every run
 RESOLVE_BUDGET_SECONDS = 600.0  # one run's share; the rest waits for the next run
@@ -102,16 +104,27 @@ def redirect_ats_link(url: str, follow: Optional[Callable[[str], Optional[str]]]
 
 
 class BoardCache:
-    """company -> board (provider, slug) or a remembered miss, so one company costs one round of probing per TTL."""
+    """company -> board (provider, slug) or a remembered miss, so one company costs one round of probing per TTL.
+    Stored as one artifact of the project database (tools/checkpoint.py); `persist=False` keeps it in memory."""
+    ARTIFACT = "ats_board_cache"
 
-    def __init__(self, path: Optional[Path] = CACHE_PATH, ttl_days: int = CACHE_TTL_DAYS, now: Callable[[], float] = time.time) -> None:
-        self.path, self.ttl, self.now = path, ttl_days * 86400, now
+    def __init__(self, db_path: Optional[Path] = None, ttl_days: int = CACHE_TTL_DAYS, now: Callable[[], float] = time.time,
+                 persist: bool = True) -> None:
+        self.db_path, self.persist, self.ttl, self.now = db_path, persist, ttl_days * 86400, now
         self.data: Dict[str, Dict[str, Any]] = {}
-        if path and path.exists():
-            try:
-                self.data = json.loads(path.read_text(encoding="utf-8"))
-            except ValueError:
-                self.data = {}
+        if persist:
+            self.data = recall(self.ARTIFACT, "all", db_path=db_path) or self._import_legacy()
+
+    def _import_legacy(self) -> Dict[str, Dict[str, Any]]:
+        if self.db_path is not None or not CACHE_PATH.exists():
+            return {}
+        try:
+            data = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
+        except ValueError:
+            return {}
+        remember(self.ARTIFACT, "all", data)
+        CACHE_PATH.rename(CACHE_PATH.with_suffix(".json.migrated"))
+        return data
 
     def get(self, company: str) -> Optional[Dict[str, Any]]:
         row = self.data.get(normalize_company_name(company))
@@ -132,9 +145,8 @@ class BoardCache:
         self._save()
 
     def _save(self) -> None:
-        if self.path:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps(self.data, indent=1), encoding="utf-8")
+        if self.persist:
+            remember(self.ARTIFACT, "all", self.data, db_path=self.db_path)
 
 
 _NAME_NOISE = re.compile(r"\s*\((?:yc|ycombinator)?[^)]*\)|,?\s*\b(?:inc|llc|ltd|gmbh|corp|s\.?a)\b\.?|\.(?:io|ai|com|co|app|dev)\b", re.I)
@@ -145,7 +157,7 @@ def clean_company(name: str) -> str:
     return re.sub(r"\s{2,}", " ", _NAME_NOISE.sub(" ", name or "")).strip(" ,.-") or name
 
 
-def known_board(company: str, companies_path: Path = ROOT_DIR / "config" / "companies.yaml") -> Optional[Tuple[str, str]]:
+def known_board(company: str, companies_path: Path = COMPANIES_FILE) -> Optional[Tuple[str, str]]:
     """The board already configured for this company in companies.yaml (no probing needed)."""
     entries = load_layered(companies_path).get("companies") or []
     wanted = {normalize_company_name(company), normalize_company_name(clean_company(company))}
@@ -268,7 +280,7 @@ def resolve_pending(db_path: Optional[Path] = None, job_id: Optional[int] = None
                     budget_seconds: Optional[float] = RESOLVE_BUDGET_SECONDS, now: Callable[[], float] = time.monotonic) -> Dict[str, Any]:
     """Resolve SHORTLISTED jobs (or one job) that do not yet point at an approved ATS host. Newest first; a job left
     unresolved is not retried for JOB_RETRY_DAYS, and the run stops after `budget_seconds` (None: no limit)."""
-    cache = cache or BoardCache()
+    cache = cache or BoardCache(db_path=db_path)
     started = now()
     sql = ("SELECT j.id, j.title, j.url, j.portal, c.name AS company, COALESCE(NULLIF(j.cleaned_description, ''), j.raw_description, '') AS text "
            "FROM jobs j JOIN companies c ON c.id = j.company_id WHERE ")

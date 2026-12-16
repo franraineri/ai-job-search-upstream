@@ -38,7 +38,7 @@ from tools.db import (
     mark_stale_jobs,
     resolve_db_path,
 )
-from tools.llm import DEFAULT_MODEL, estimate_cost, llm_configured, load_pricing, preferences_hash, price_for, total_spend, usage_by_step
+from tools.llm import estimate_cost, llm_configured, load_pricing, preferences_hash, price_for, total_spend, usage_by_step
 from tools.logger import METRICS, get_logger, safe_print
 from tools.preferences import load_preferences
 from tools.ranker import MIN_DESCRIPTION_CHARS
@@ -47,7 +47,8 @@ logger = get_logger("pipeline")
 DEFAULT_SOURCES = ("ats", "jobspy", "boards")
 ALL_SOURCES = ("ats", "jobspy", "boards", "crawl")
 LOCK_STALE_SECONDS = 6 * 3600
-REPORTS_DIR = ROOT_DIR / "reports"
+from tools.paths import REPORTS_DIR
+from tools.settings import settings
 
 
 class LockHeld(RuntimeError):
@@ -101,7 +102,7 @@ class RunLock:
                         pass
                     continue
                 info = self._read()
-                raise LockHeld(f"another run is in progress (pid {info.get('pid')}, started {info.get('started_at')})")
+                raise LockHeld(f"another run is in progress (pid {info.get('pid')}, started {info.get('started_at')})") from None
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 json.dump({"pid": os.getpid(), "started": time.time(), "started_at": datetime.now().isoformat(timespec="seconds")}, handle)
             self._owned = True
@@ -337,7 +338,7 @@ def run_pipeline(
     """Every step runs even when an earlier one fails; failures go to reports/failures.json and the full log of the run to
     reports/logs/run-<time>.jsonl, so a person or an agent can finish what failed later (tools/failures.py)."""
     from tools.logger import run_log
-    logs = Path(reports_dir) / "logs" if reports_dir else Path(os.environ.get("AI_JOB_SEARCH_LOG_DIR") or REPORTS_DIR / "logs")
+    logs = Path(reports_dir) / "logs" if reports_dir else Path(settings().log_dir or REPORTS_DIR / "logs")
     log_path = logs / f"run-{datetime.now().strftime('%Y%m%d-%H%M%S')}.jsonl"
     with run_log(log_path):
         return _run_pipeline(opts, db_path, profile_path, llm_client, ingesters, reports_dir, log_path)
@@ -537,7 +538,7 @@ def prepare_applications(
     else:
         results = run_tailor(limit=limit, min_score=min_score, db_path=db_path, profile_path=profile_path, out_root=root, redo=redo, review_model=review_model)
     if check_forms is None:
-        check_forms = os.environ.get("AI_JOB_SEARCH_FORM_CHECK", "on").strip().lower() not in {"off", "0", "false", "no"}
+        check_forms = settings().form_check
     packets: List[Dict[str, Any]] = []
     with get_db(db_path) as conn:
         for res in results:
@@ -753,7 +754,7 @@ def plan_run(opts: Options, db_path: Optional[Path] = None, profile_path: Option
     """What a run would do, without touching the network or writing anything."""
     path = resolve_db_path(db_path)
     prefs = load_preferences(profile_path)
-    model = os.environ.get("AI_JOB_SEARCH_MODEL", DEFAULT_MODEL)
+    model = settings().model
     pricing = load_pricing()
     plan: Dict[str, Any] = {
         "database": str(path),

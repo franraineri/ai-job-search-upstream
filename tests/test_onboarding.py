@@ -59,11 +59,32 @@ class DoctorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / ".env").write_text("OPENAI_API_KEY=your_openai_api_key_here\n", encoding="utf-8")
-            with mock.patch.object(doctor, "ROOT_DIR", root):
+            with mock.patch.object(doctor, "ENV_FILE", root / ".env"):
                 self.assertFalse(doctor._env_file_has("OPENAI_API_KEY"))
                 (root / ".env").write_text("OPENAI_API_KEY=sk-test  # comment\n", encoding="utf-8")
                 self.assertTrue(doctor._env_file_has("OPENAI_API_KEY"))
 
+    def loop_check(self, age_hours=None, stopped=False):
+        with tempfile.TemporaryDirectory() as tmp:
+            log, stop = Path(tmp) / "auto-loop.log", Path(tmp) / "STOP_AUTO"
+            if age_hours is not None:
+                log.write_text("cycle 1: start\n", encoding="utf-8")
+            if stopped:
+                stop.write_text("", encoding="utf-8")
+            now = log.stat().st_mtime + (age_hours or 0) * 3600 if age_hours is not None else None
+            return doctor.check_auto_loop(log, stop, now)
+    def test_loop_check_is_quiet_when_the_loop_never_ran(self):
+        self.assertEqual(self.loop_check()["status"], doctor.OK)
+    def test_loop_check_accepts_a_recent_log_line(self):
+        self.assertEqual(self.loop_check(age_hours=2)["status"], doctor.OK)
+    def test_loop_check_warns_when_the_log_went_silent(self):
+        result = self.loop_check(age_hours=doctor.LOOP_MAX_SILENCE_HOURS + 1)
+        self.assertEqual(result["status"], doctor.WARN)
+        self.assertIn("auto_loop.sh", result["fix"])
+    def test_loop_check_respects_the_stop_file(self):
+        self.assertEqual(self.loop_check(age_hours=48, stopped=True)["status"], doctor.OK)
+    def test_loop_check_is_part_of_the_checks(self):
+        self.assertIn(doctor.check_auto_loop, doctor.CHECKS)
     def test_registered_in_cli(self):
         self.assertEqual(COMMANDS["doctor"][0], "tools.doctor")
 

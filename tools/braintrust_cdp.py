@@ -5,53 +5,23 @@
     python tools/braintrust_cdp.py get "/api/jobs/?page_size=5"
     python tools/braintrust_cdp.py post /api/some/endpoint '{"a": 1}'
 
-The session cookie is httpOnly, so a plain HTTP client cannot reuse it; a fetch from the page can.
-No password or one-time code is handled here: log in once in the dedicated Chrome (tools/browser_profile.py) and the
-session stays. Needs `pip install websocket-client`.
+The session cookie (mkp2_session) is httpOnly, so plain HTTP clients cannot reuse it; a fetch from the page can.
+No password or OTP is handled here: log in once in the dedicated Chrome and the session stays.
 """
 from __future__ import annotations
 
 import json
 import sys
-import time
-import urllib.request
-from typing import Any, Dict, List, Optional
-
-CDP = "http://127.0.0.1:9222"
+from pathlib import Path
+from typing import Any, Dict
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+from tools.cdp import DEFAULT_CDP_URL, Tab
 BASE = "https://app.usebraintrust.com"
-
-
-class BraintrustTab:
-    def __init__(self, cdp: str = CDP) -> None:
-        try:
-            import websocket
-        except ImportError as exc:
-            raise RuntimeError("braintrust_cdp needs the websocket-client package: pip install websocket-client") from exc
-        targets = json.loads(urllib.request.urlopen(f"{cdp}/json", timeout=5).read())
-        pages = [t for t in targets if t["type"] == "page" and "app.usebraintrust.com" in t.get("url", "")]
-        if not pages:
-            new = json.loads(urllib.request.urlopen(urllib.request.Request(f"{cdp}/json/new?{BASE}/talent/dashboard", method="PUT"), timeout=5).read())
-            pages = [new]
-            time.sleep(6)
-        self.ws = websocket.WebSocket()
-        self.ws.connect(pages[0]["webSocketDebuggerUrl"], timeout=40)
-        self._id = 0
-
-    def _cmd(self, method: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        self._id += 1
-        mid = self._id
-        self.ws.send(json.dumps({"id": mid, "method": method, "params": params or {}}))
-        while True:
-            msg = json.loads(self.ws.recv())
-            if msg.get("id") == mid:
-                return msg.get("result", {})
-
-    def js(self, code: str) -> Any:
-        r = self._cmd("Runtime.evaluate", {"expression": code, "awaitPromise": True, "returnByValue": True, "timeout": 30000})
-        if r.get("exceptionDetails"):
-            raise RuntimeError(r["exceptionDetails"].get("text", "js error"))
-        return r.get("result", {}).get("value")
-
+class BraintrustTab(Tab):
+    def __init__(self, cdp: str = DEFAULT_CDP_URL) -> None:
+        super().__init__(cdp, find="app.usebraintrust.com", open_url=f"{BASE}/talent/dashboard", settle=6)
     def fetch(self, path: str, method: str = "GET", body: Any = None, timeout_ms: int = 15000) -> Dict[str, Any]:
         payload = "null" if body is None else json.dumps(json.dumps(body))
         code = f"""(async () => {{
@@ -72,11 +42,9 @@ class BraintrustTab:
             out["json"] = None
         return out
 
-    def close(self) -> None:
-        self.ws.close()
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv=None) -> int:
     args = list(argv if argv is not None else sys.argv[1:])
     if len(args) < 2:
         print(__doc__)

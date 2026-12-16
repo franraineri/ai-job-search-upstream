@@ -31,26 +31,22 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from tools.logger import get_logger
+from tools.settings import DEFAULT_EMBED_BASE_URL, settings
 
 logger = get_logger("prefilter")
 
-DEFAULT_MODEL = "nomic-embed-text"
-DEFAULT_BASE_URL = "http://127.0.0.1:11434/v1"
-DEFAULT_THRESHOLD = 0.50  # on 58 kept jobs it loses none and skips the LLM for ~20% of ignored ones
-CACHE_PATH = ROOT_DIR / "reports" / "embed_cache.jsonl"
+from tools.paths import REPORTS_DIR
+CACHE_PATH = REPORTS_DIR / "embed_cache.jsonl"
 SUMMARY_CHARS = 300
 BATCH = 16
 
 
 def enabled() -> bool:
-    return os.environ.get("AI_JOB_SEARCH_PREFILTER", "on").strip().lower() not in {"off", "0", "false", "no"}
+    return settings().prefilter
 
 
 def default_threshold() -> float:
-    try:
-        return float(os.environ.get("AI_JOB_SEARCH_PREFILTER_MIN", DEFAULT_THRESHOLD))
-    except ValueError:
-        return DEFAULT_THRESHOLD
+    return settings().prefilter_min
 
 
 def cosine(a: Sequence[float], b: Sequence[float]) -> float:
@@ -64,8 +60,8 @@ class Embedder:
 
     def __init__(self, base_url: Optional[str] = None, model: Optional[str] = None, cache_path: Optional[Path] = CACHE_PATH,
                  session: Optional[requests.Session] = None, timeout: float = 60) -> None:
-        self.base_url = (base_url or os.environ.get("AI_JOB_SEARCH_EMBED_BASE_URL") or os.environ.get("OPENAI_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
-        self.model = model or os.environ.get("AI_JOB_SEARCH_EMBED_MODEL") or DEFAULT_MODEL
+        self.base_url = (base_url or settings().embed_base_url or os.environ.get("OPENAI_BASE_URL") or DEFAULT_EMBED_BASE_URL).rstrip("/")
+        self.model = model or settings().embed_model
         self.cache_path = cache_path
         self.session = session or requests.Session()
         self.timeout = timeout

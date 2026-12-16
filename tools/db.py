@@ -8,7 +8,6 @@ and lifecycle state machine management for job opportunities.
 from __future__ import annotations
 
 import json
-import os
 import re
 import sqlite3
 import unicodedata
@@ -21,7 +20,9 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-DEFAULT_DB_PATH = ROOT_DIR / "job_search.db"
+from tools.paths import DB_PATH
+from tools.settings import settings
+DEFAULT_DB_PATH = DB_PATH
 
 # Canonical job statuses
 STATUS_NEW = "NEW"
@@ -233,6 +234,32 @@ def find_prior_application(conn: sqlite3.Connection, job_id: int) -> Optional[sq
     return None
 
 
+def find_prior_position(conn: sqlite3.Connection, company: str, title: str, url: str = "") -> Optional[sqlite3.Row]:
+    """A sent application for a position known only by company, title and URL (no job row yet), or None."""
+    from tools.dedupe import titles_match
+    company_row = conn.execute("SELECT id FROM companies WHERE normalized_name = ?", (normalize_company_name(company),)).fetchone()
+    rows = conn.execute(
+        """
+        SELECT a.id, a.job_id, a.applied_at, a.submission_mode, a.posting_url, j.title, j.url, j.company_id, c.name AS company
+        FROM applications a JOIN jobs j ON j.id = a.job_id JOIN companies c ON c.id = j.company_id
+        WHERE a.stage NOT IN ('READY_TO_APPLY', 'TAILORED') AND NOT (a.stage = 'WITHDRAWN' AND a.applied_at IS NULL)
+        ORDER BY a.applied_at ASC
+        """
+    ).fetchall()
+    for row in rows:
+        if url and url in (row["url"], row["posting_url"]):
+            return row
+        if company_row is not None and row["company_id"] == company_row["id"] and titles_match(title, row["title"]):
+            return row
+    return None
+def applied_posting_urls(conn: sqlite3.Connection, portal_prefix: str) -> List[str]:
+    """URLs of the postings on a portal (`portal_prefix` before any ':') that have a sent application."""
+    rows = conn.execute(
+        """
+        SELECT DISTINCT j.url FROM applications a JOIN jobs j ON j.id = a.job_id
+        WHERE j.portal = ? AND a.stage NOT IN ('READY_TO_APPLY', 'TAILORED', 'NEEDS_HUMAN') AND NOT (a.stage = 'WITHDRAWN' AND a.applied_at IS NULL)
+        """, (portal_prefix,)).fetchall()
+    return [r["url"] for r in rows]
 def record_application_event(conn: sqlite3.Connection, application_id: int, stage: str,
                              occurred_at: Optional[str] = None, source: Optional[str] = None,
                              notes: Optional[str] = None) -> int:
@@ -275,7 +302,7 @@ class ManagedConnection(sqlite3.Connection):
 
 
 def resolve_db_path(db_path: Optional[Path | str] = None) -> Path:
-    return Path(db_path or os.environ.get("AI_JOB_SEARCH_DB") or DEFAULT_DB_PATH)
+    return Path(db_path or settings().db or DEFAULT_DB_PATH)
 
 
 def get_db(db_path: Optional[Path | str] = None) -> sqlite3.Connection:
@@ -492,6 +519,27 @@ def checkpoint_open_run(conn: sqlite3.Connection, pipeline: str, max_age_hours: 
 def checkpoint_finish_run(conn: sqlite3.Connection, run_id: int, status: str = "done", notes: Optional[str] = None) -> None:
     conn.execute("UPDATE checkpoint_runs SET status = ?, finished_at = ?, notes = COALESCE(?, notes) WHERE id = ?",
                  (status, _now_iso(), notes, run_id))
+
+
+def checkpoint_get_run(conn: sqlite3.Connection, run_id: int) -> Optional[sqlite3.Row]:
+    return conn.execute("SELECT * FROM checkpoint_runs WHERE id = ?", (run_id,)).fetchone()
+
+
+def get_job_row(conn: sqlite3.Connection, job_id: int) -> Optional[sqlite3.Row]:
+    """One job with its company name and posting text, or None."""
+    return conn.execute(
+        "SELECT j.id, j.title, j.url, j.portal, j.status, j.cleaned_description, j.raw_description, c.name AS company "
+        "FROM jobs j JOIN companies c ON c.id = j.company_id WHERE j.id = ?", (job_id,)).fetchone()
+
+
+def get_latest_application(conn: sqlite3.Connection, job_id: int) -> Optional[sqlite3.Row]:
+    return conn.execute("SELECT * FROM applications WHERE job_id = ? ORDER BY id DESC LIMIT 1", (job_id,)).fetchone()
+
+
+def find_job_by_company_url(conn: sqlite3.Connection, company: str, url: str, portal: str) -> Optional[sqlite3.Row]:
+    return conn.execute(
+        "SELECT j.id, j.status FROM jobs j JOIN companies c ON c.id = j.company_id "
+        "WHERE j.portal = ? AND c.name = ? AND j.url = ? ORDER BY j.id DESC LIMIT 1", (portal, company, url)).fetchone()
 
 
 def checkpoint_get_step(conn: sqlite3.Connection, run_id: int, name: str, input_hash: str = "") -> Optional[sqlite3.Row]:

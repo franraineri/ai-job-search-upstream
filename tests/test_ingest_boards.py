@@ -194,12 +194,16 @@ class IngestOnlyProviderTests(unittest.TestCase):
         self.assertTrue(jobs[0]["is_remote"])
         self.assertIn("The role", jobs[0]["raw_description"])
 
-    def test_ingest_only_boards_are_ingested_but_never_fillable(self):
-        for name in ("comeet", "hibob"):
+    def test_comeet_and_hibob_are_ingested_and_fillable_only_on_their_own_hosts(self):
+        # Approved by the user in Dec 2026 (they were ingest-only before); comeet.co (the form iframe host) approved the same month.
+        # The host check still rejects look-alikes.
+        for name, hosts in (("comeet", ("comeet.com", "comeet.co")), ("hibob", ("careers.hibob.com",))):
             provider = ats_providers.get(name)
             self.assertIsNotNone(provider.fetch)
-            self.assertEqual(provider.apply_hosts, ())
-        self.assertFalse(ats_providers.host_allowed("https://xanadu.careers.hibob.com/jobs/abc"))
+            self.assertEqual(provider.apply_hosts, hosts)
+        self.assertTrue(ats_providers.host_allowed("https://xanadu.careers.hibob.com/jobs/abc"))
+        self.assertFalse(ats_providers.host_allowed("https://hibob.com.evil.io/jobs/abc"))
+        self.assertFalse(ats_providers.host_allowed("http://xanadu.careers.hibob.com/jobs/abc"))
 
     def test_rippling_is_approved_with_its_own_form_url(self):
         url = "https://ats.rippling.com/zapata-quantum/jobs/95c4393e"

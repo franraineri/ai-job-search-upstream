@@ -16,7 +16,8 @@ from typing import Any, Dict, List, Optional
 ROOT_DIR = Path(__file__).resolve().parent.parent
 LABEL = "com.ai-job-search.daily"
 PLIST_PATH = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
-LOG_PATH = ROOT_DIR / "reports" / "daily.log"
+from tools.paths import REPORTS_DIR
+LOG_PATH = REPORTS_DIR / "daily.log"
 AGENT_PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 
@@ -61,7 +62,7 @@ def install(hour: int, minute: int, dry_run: bool = False, plist_path: Path = PL
         print(f"interpreter not found: {python}. Create the venv first.", file=sys.stderr)
         return 1
     plist_path.parent.mkdir(parents=True, exist_ok=True)
-    (ROOT_DIR / "reports").mkdir(exist_ok=True)
+    REPORTS_DIR.mkdir(exist_ok=True)
     plist_path.write_bytes(plistlib.dumps(data))
     _launchctl("bootout", f"{_domain()}/{LABEL}")
     result = _launchctl("bootstrap", _domain(), str(plist_path))

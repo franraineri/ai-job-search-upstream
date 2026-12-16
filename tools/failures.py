@@ -20,7 +20,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import re
 import shlex
 import subprocess
@@ -34,7 +33,10 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-FAILURES_PATH = Path(os.environ.get("AI_JOB_SEARCH_FAILURES") or ROOT_DIR / "reports" / "failures.json")
+from tools.paths import REPORTS_DIR
+from tools.settings import settings
+
+FAILURES_PATH = REPORTS_DIR / "failures.json"
 TRANSIENT = re.compile(r"timeout|timed out|connection|temporar|HTTP (?:429|5\d\d)|unreachable|rate.?limit|ERR_INTERNET|ERR_NAME|ERR_CONNECTION|"
                        r"database is locked|503|502|504", re.I)
 HUMAN = re.compile(r"captcha|log ?in wall|login required|sign in|two-factor|2fa|verification code|needs a person|only you", re.I)
@@ -61,7 +63,7 @@ def signature(step: str, item: str, error: str) -> str:
 
 
 def default_path() -> Path:
-    return Path(os.environ.get("AI_JOB_SEARCH_FAILURES") or FAILURES_PATH)
+    return Path(settings().failures or FAILURES_PATH)
 
 
 def load(path: Optional[Path] = None) -> Dict[str, Dict[str, Any]]:

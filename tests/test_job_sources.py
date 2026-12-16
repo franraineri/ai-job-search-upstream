@@ -273,7 +273,7 @@ class RedirectResolverTests(unittest.TestCase):
             with get_db(db) as conn:
                 job, _ = upsert_job(conn, "Robotics Engineer", "SKDSE", "https://www.arbeitnow.com/jobs/companies/skdse/r-1", "arbeitnow")
                 conn.execute("UPDATE jobs SET status = 'SHORTLISTED' WHERE id = ?", (job,))
-            stats = ra.resolve_pending(db, cache=ra.BoardCache(None), probe=lambda c: self.fail("probed"),
+            stats = ra.resolve_pending(db, cache=ra.BoardCache(persist=False), probe=lambda c: self.fail("probed"),
                                        follow=lambda u: "https://job-boards.eu.greenhouse.io/skdse/jobs/9")
             self.assertEqual((stats["resolved"], stats["by_link"]), (1, 1))
             with get_db(db) as conn:

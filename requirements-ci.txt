@@ -2,8 +2,11 @@
 # Heavier optional packages (python-jobspy, pandas, instructor, playwright) are not installed
 # there; the tests that need them skip themselves when they are missing.
 pydantic>=2.8.0
+pydantic-settings>=2.4.0
+python-dotenv>=1.0.0
 pyyaml>=6.0.1
 requests>=2.31.0
+tenacity>=8.2.0
 beautifulsoup4>=4.12.0
 markdownify>=0.12.0
 typer>=0.12.0

@@ -6,14 +6,15 @@
   align(center)[
     #text(size: 18pt, weight: "bold", fill: primary_color)[#name] \
     #v(-2pt)
-    #text(size: 11pt, weight: "medium", fill: text_muted)[#title] \
+    #text(size: 11pt, weight: "medium", fill: text_muted)[#title.replace(" | ", " • ")] \
     #v(2pt)
     #text(size: 9pt)[
       #location
       #if email != "" [ • #link("mailto:" + email)[#email] ]
       #if phone != "" [ • #phone ]
-      #if linkedin != "" [ • #link(linkedin)[LinkedIn] ]
-      #if github != "" [ • #link(github)[GitHub] ]
+      #if linkedin != "" or github != "" [ \ ]
+      #if linkedin != "" [#link(linkedin)[#linkedin.replace("https://", "").replace("http://", "").replace("www.", "")] ]
+      #if github != "" [#if linkedin != "" [ • ]#link(github)[#github.replace("https://", "").replace("http://", "").replace("www.", "")] ]
     ]
   ]
   v(8pt)

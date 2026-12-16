@@ -14,7 +14,6 @@ import os
 import re
 import time
 import sqlite3
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Type
@@ -23,12 +22,13 @@ from tools.config_loader import load_layered
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
-PRICING_PATH = ROOT_DIR / "config" / "llm_pricing.yaml"
-DEFAULT_MODEL = "gpt-4o-mini"
+from tools.paths import PRICING_FILE
+from tools.settings import settings
+PRICING_PATH = PRICING_FILE
 ESTIMATED_PROMPT_TOKENS = 1800
 ESTIMATED_COMPLETION_TOKENS = 350
 # A small local model can loop forever on a structured answer; this cap ends it (and bounds cost on paid models).
-MAX_COMPLETION_TOKENS = int(os.environ.get("AI_JOB_SEARCH_MAX_TOKENS", "900"))
+MAX_COMPLETION_TOKENS = settings().max_tokens
 
 
 class BudgetExceeded(RuntimeError):
@@ -122,7 +122,7 @@ def make_client(api_key: Optional[str] = None) -> Any:
     import instructor
     from openai import OpenAI
 
-    timeout = float(os.environ.get("AI_JOB_SEARCH_LLM_TIMEOUT", "120"))  # a hung local model must not freeze a form
+    timeout = settings().llm_timeout  # a hung local model must not freeze a form
     client = OpenAI(api_key=api_key or os.environ.get("OPENAI_API_KEY"), timeout=timeout, max_retries=1)
     # A local server (Ollama) answers structured calls more reliably as plain JSON than as a tool call: with a long prompt the
     # 7B model loops inside the tool-call format until it hits max_tokens. OpenAI itself keeps the default tool mode.
@@ -149,7 +149,7 @@ class LLMGateway:
     ) -> None:
         self.conn = conn
         self._client = client
-        self.model = model or os.environ.get("AI_JOB_SEARCH_MODEL", DEFAULT_MODEL)
+        self.model = model or settings().model
         self.pricing = load_pricing() if pricing is None else pricing
         self.budget = budget or Budget()
         self.use_cache = use_cache

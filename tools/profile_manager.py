@@ -14,7 +14,7 @@ import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Tuple
 import yaml
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -32,11 +32,12 @@ from tools.profile_schema import (
     WorkExperienceEntry,
 )
 
-PROFILE_DIR = ROOT_DIR / "profile"
-DEFAULT_PROFILE_FILE = PROFILE_DIR / "master_profile.yaml"
+from tools.paths import PROFILE_FILE
+DEFAULT_PROFILE_FILE = PROFILE_FILE
 
 
 PLACEHOLDER_NAME = "Your Name"
+PLACEHOLDER_EMAIL = "you@example.com"
 
 
 def get_default_profile() -> MasterProfile:
@@ -45,7 +46,7 @@ def get_default_profile() -> MasterProfile:
         identity=CandidateIdentity(
             name=PLACEHOLDER_NAME,
             title="Software Engineer",
-            email="you@example.com",
+            email=PLACEHOLDER_EMAIL,
             phone=None,
             location="Your City, Country",
             linkedin="https://linkedin.com/in/your-handle",
@@ -152,7 +153,7 @@ def ingest_from_pdf(pdf_path: Path, profile: MasterProfile) -> Tuple[MasterProfi
 
     # Detect email
     email_match = re.search(r"[\w\.-]+@[\w\.-]+\.\w+", extracted_text)
-    if email_match and profile.identity.email == "ada@example.com":
+    if email_match and profile.identity.email == PLACEHOLDER_EMAIL:
         new_email = email_match.group(0)
         profile.identity.email = new_email
         added_signals.append(f"Updated email: {new_email}")

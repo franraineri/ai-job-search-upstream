@@ -123,7 +123,7 @@ class ResolveBudgetTests(unittest.TestCase):
                 for n in range(3):
                     job, _ = upsert_job(conn, f"Engineer {n}", f"Co{n}", f"https://remoteok.com/{n}", "remoteok")
                     conn.execute("UPDATE jobs SET status = 'SHORTLISTED' WHERE id = ?", (job,))
-            cache = ra.BoardCache(Path(tmp) / "cache.json")
+            cache = ra.BoardCache(db_path=Path(tmp) / "cache.db")
             clock = iter([0, 0, 1000, 1000, 1000])
             stats = ra.resolve_pending(db, cache=cache, probe=lambda c: ([], []), budget_seconds=10, now=lambda: next(clock))
             self.assertEqual((stats["checked"], stats["deferred"]), (1, 2))
@@ -145,7 +145,7 @@ class ResolveBudgetTests(unittest.TestCase):
                 if company == "Co1":
                     raise ValueError("site answered garbage")
                 return [], []
-            stats = ra.resolve_pending(db, cache=ra.BoardCache(None), probe=probe)
+            stats = ra.resolve_pending(db, cache=ra.BoardCache(persist=False), probe=probe)
         self.assertEqual(stats["checked"], 2)
         self.assertEqual([e["company"] for e in stats["errors"]], ["Co1"])
 

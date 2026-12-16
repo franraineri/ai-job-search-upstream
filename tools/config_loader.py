@@ -11,6 +11,8 @@ from typing import Any, Dict
 
 import yaml
 
+from tools.paths import CONFIG_DIR
+
 
 def read_yaml(path: Path) -> Dict[str, Any]:
     if not path.is_file():
@@ -36,7 +38,6 @@ def local_path(path: Path) -> Path:
     return path.parent / "local" / path.name
 
 
-CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
 def load_layered(path: Path) -> Dict[str, Any]:
     """The file at `path` with the sibling local/<same name> merged over it, when that exists."""
     return deep_merge(read_yaml(path), read_yaml(local_path(path)))

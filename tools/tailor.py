@@ -27,6 +27,8 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from tools import skill_match
+from tools.config_loader import read_yaml
 from tools.cover_letter import compose_letter
 from tools.db import (
     STATUS_READY_TO_APPLY,
@@ -43,8 +45,7 @@ from tools.profile_schema import MasterProfile
 
 logger = get_logger("tailor")
 
-TEMPLATES_DIR = ROOT_DIR / "templates" / "typst"
-APPLICATIONS_DIR = ROOT_DIR / "documents" / "applications"
+from tools.paths import APPLICATIONS_DIR, TEMPLATES_DIR
 SCORE_THRESHOLD = 7.5
 MAX_CV_PAGES = 2
 MAX_PROJECTS = 3
@@ -54,11 +55,13 @@ FIT_LADDER = (
     (10.0, 1.8, MAX_PROJECTS), (9.5, 1.5, MAX_PROJECTS), (9.0, 1.3, 2), (9.0, 1.2, 1),
     (10.0, 2.0, MAX_PROJECTS), (10.5, 2.0, MAX_PROJECTS), (11.0, 2.0, MAX_PROJECTS),
     (11.0, 2.2, MAX_PROJECTS), (10.5, 2.4, MAX_PROJECTS), (9.5, 1.7, MAX_PROJECTS),
+    (9.5, 2.0, MAX_PROJECTS), (9.5, 2.2, MAX_PROJECTS), (10.0, 2.2, MAX_PROJECTS), (9.0, 2.0, 2), (9.5, 2.4, 2), (10.0, 2.4, 2),
 )
 
 
-def page_setup(font_pt: float = 10.0, margin_cm: float = 1.8) -> str:
-    return (
+def page_setup(font_pt: float = 10.0, margin_cm: float = 1.8, title: str = "", author: str = "") -> str:
+    document = f"#set document(title: {typst_str(title)}, author: {typst_str(author)})\n" if title else ""
+    return document + (
         f'#set page(paper: "a4", margin: (x: {margin_cm}cm, top: {margin_cm}cm, bottom: {margin_cm}cm))\n'
         f'#set text(font: ("Helvetica", "Arial", "Liberation Sans"), size: {font_pt}pt, fill: rgb("#222222"), lang: "en")\n'
         '#import "cv_lib.typ": *\n'
@@ -83,10 +86,17 @@ class TailoredCV:
     projects: List[Dict[str, Any]]
     education: List[Dict[str, Any]]
     extras: List[str] = field(default_factory=list)
+    publications: List[str] = field(default_factory=list)
+    languages: List[str] = field(default_factory=list)
+    projects_first: bool = False
     matched: List[str] = field(default_factory=list)
     unverified: List[str] = field(default_factory=list)
 
 
+LEVEL_IN_PARENS = re.compile(r"\s*\((.*)\)")
+def language_label(language: Any) -> str:
+    level = LEVEL_IN_PARENS.sub(r", \1", language.level)
+    return f"{language.name} ({level})"
 def slugify(text: str, max_len: int = 40) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", text.casefold()).strip("-")
     return slug[:max_len].strip("-") or "x"
@@ -126,7 +136,7 @@ def split_verified(profile: MasterProfile, job_skills: Sequence[str]) -> Tuple[L
     verified: List[str] = []
     unverified: List[str] = []
     for skill in job_skills:
-        canonical = index.get(skill.strip().casefold())
+        canonical = index.get(skill.strip().casefold()) or skill_match.canonical_skill(skill, index.values())
         if canonical:
             if canonical not in verified:
                 verified.append(canonical)
@@ -136,10 +146,7 @@ def split_verified(profile: MasterProfile, job_skills: Sequence[str]) -> Tuple[L
 
 
 def relevance(text: str, keywords: Sequence[str]) -> int:
-    lowered = text.casefold()
-    return sum(
-        1 for kw in keywords if re.search(r"(?<!\w)" + re.escape(kw.casefold()) + r"(?!\w)", lowered)
-    )
+    return sum(1 for kw in keywords if skill_match.covers(text, kw))
 
 
 TITLE_HINTS = {
@@ -154,6 +161,74 @@ TITLE_HINTS = {
 def title_boost(category: str, title: str) -> int:
     lowered = f" {title.casefold()} "
     return 1 if any(re.search(rf"(?<![a-z]){re.escape(h)}(?![a-z])", lowered) for h in TITLE_HINTS.get(category, ())) else 0
+
+
+MAX_CERTS = 3
+JUNIOR_TITLE = re.compile(r"\b(?:junior|jr|entry|graduate|intern(?:ship)?|trainee|working student|apprentice|residen\w+|associate)\b", re.I)
+
+
+def pick_certifications(certs: Sequence[str], matched: Sequence[str], job_title: str) -> List[str]:
+    """The most relevant certifications first (profile order breaks ties), at most MAX_CERTS."""
+    keywords = [*matched, *re.findall(r"[A-Za-z][A-Za-z+#.]+", job_title)]
+    ranked = sorted(enumerate(certs), key=lambda ic: (-relevance(ic[1], keywords), ic[0]))
+    return [c for _, c in sorted(ranked[:MAX_CERTS], key=lambda ic: ic[0])]
+
+
+HEADLINE_SKILLS = 5
+HEADLINE_CATEGORIES = ("Frontend & UI", "Backend & APIs")
+MONTHS_SHORT = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def adapt_headline(headline: str, profile: MasterProfile, matched: Sequence[str]) -> str:
+    """The headline's technologies reordered so the ones the posting asks for come first; matched web and API skills the
+    headline did not list are added (never more than HEADLINE_SKILLS)."""
+    role, sep, techs = headline.partition("|")
+    if not sep:
+        return headline
+    listed = [t.strip() for t in techs.split(",") if t.strip()]
+    wanted = {m.casefold() for m in matched}
+    extra = [s.name for s in profile.skills if s.name.casefold() in wanted and s.category in HEADLINE_CATEGORIES
+             and s.name.casefold() not in {t.casefold() for t in listed}]
+    first = [t for t in listed if t.casefold() in wanted]
+    ordered = [*extra, *first, *[t for t in listed if t.casefold() not in wanted]]
+    return role.strip() + " | " + ", ".join(list(dict.fromkeys(ordered))[:HEADLINE_SKILLS])
+
+
+def format_period(period: str) -> str:
+    """"2022-03 - 2023" as "Mar 2022 - 2023": one date style across the CV."""
+    return re.sub(r"(\d{4})-(\d{2})\b", lambda m: f"{MONTHS_SHORT[int(m.group(2)) - 1]} {m.group(1)}" if 1 <= int(m.group(2)) <= 12 else m.group(0), period)
+
+
+SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+(?=[A-Z])")
+PROJECT_KEPT_HIGHLIGHTS = 1
+
+
+def order_summary(summary: str, matched: Sequence[str]) -> str:
+    """The summary's sentences ordered by how much of the posting they answer; the opening sentence stays first."""
+    sentences = SENTENCE_BREAK.split((summary or "").strip())
+    if len(sentences) < 3 or not matched:
+        return summary
+    ranked = sorted(enumerate(sentences[1:]), key=lambda item: (-relevance(item[1], matched), item[0]))
+    return " ".join([sentences[0], *(sentence for _, sentence in ranked)])
+
+
+def first_sentence(text: str) -> str:
+    parts = SENTENCE_BREAK.split((text or "").strip(), maxsplit=1)
+    return parts[0].rstrip(".") + "." if parts and parts[0] else ""
+
+
+def condense_groups(groups: List[Tuple[str, List[str]]], matched_keys: set, job_title: str) -> List[Tuple[str, List[str]]]:
+    """Skill lines the posting does not touch (no matched skill, no title hint) share one 'Other' line."""
+    touched = [g for g in groups if title_boost(g[0], job_title) or any(n.casefold() in matched_keys for n in g[1])]
+    idle = [g for g in groups if g not in touched]
+    if not matched_keys or not touched or len(idle) < 2:
+        return groups
+    return [*touched, ("Other", [name for _, names in idle for name in names])]
+
+
+def level_headline(headline: str, job_title: str) -> str:
+    """A junior or entry-level posting gets the headline without the 'Senior' prefix."""
+    return re.sub(r"^Senior ", "", headline) if JUNIOR_TITLE.search(job_title) else headline
 
 
 def build_cv(
@@ -178,63 +253,84 @@ def build_cv(
     # The headline and summary change only when the job title names the field; matched skills alone just reorder.
     focus = ordered_groups[0][0] if ordered_groups and title_boost(ordered_groups[0][0], job_title) else "default"
 
+    projects_first = focus == "Quantum Computing"
     experience = []
     for exp in profile.experience:
-        bullets = sorted(exp.achievements, key=lambda a: -relevance(a, matched))
         end = exp.end_date or ("Present" if exp.is_current else "")
-        experience.append(
-            {
-                "role": exp.role,
-                "company": exp.company,
-                "location": exp.location,
-                "period": f"{exp.start_date} - {end}".strip(" -"),
-                "bullets": bullets,
-            }
+        stretches = (
+            [(f"{exp.company} ({ph.label})", ph.period, ph.achievements) for ph in exp.phases]
+            or [(exp.company, f"{exp.start_date} - {end}".strip(" -"), exp.achievements)]
         )
+        for company, period, achievements in stretches:
+            bullets = sorted(achievements, key=lambda a: -relevance(a, matched))
+            if not exp.is_current and bullets and not any(relevance(a, matched) for a in bullets):
+                bullets = bullets[:1]  # past work unrelated to this job takes one line
+            experience.append(
+                {"role": exp.role, "company": f"{company} • Part-time" if exp.part_time else company, "location": exp.location,
+                 "period": format_period(period), "bullets": bullets}
+            )
+    if projects_first:
+        for i, entry in enumerate(experience):  # the project leads, so the experience is condensed
+            entry["bullets"] = entry["bullets"][: 3 if i == 0 else 1]
 
     def project_score(p: Any) -> int:
         blob = " ".join([p.name, p.description, *p.technologies, *p.impact_highlights])
         return relevance(blob, matched)
 
+    scores = {p.name: project_score(p) for p in profile.projects}
+    trim_idle = focus != "Quantum Computing" and any(scores.values())
     projects = [
         {
             "name": p.name,
-            "description": p.description,
-            "technologies": p.technologies,
-            "highlights": p.impact_highlights,
+            "description": first_sentence(p.description) if trim_idle and not scores[p.name] else p.description,
+            "technologies": [] if trim_idle and not scores[p.name] else p.technologies,
+            "highlights": p.impact_highlights[:PROJECT_KEPT_HIGHLIGHTS] if trim_idle and not scores[p.name] else p.impact_highlights,
             "repo_url": p.repo_url or "",
         }
-        for p in sorted(profile.projects, key=lambda p: -project_score(p))[:max_projects]
+        for p in sorted(profile.projects, key=lambda p: -scores[p.name])[:max_projects]
     ]
 
     education = [
         {"degree": e.degree, "institution": e.institution,
-         "period": re.sub(r"\s*-\s*\d{4}(?:-\d{2})?$", " - Present", e.period) if e.completed is False else e.period,
-         "topics": e.key_topics}
+         "period": format_period(re.sub(r"\s*-\s*\d{4}(?:-\d{2})?$", " - Present", e.period) if e.completed is False else e.period),
+         "topics": e.key_topics,
+         "status": (f"In progress, expected completion {format_period(e.expected_end)}" if e.expected_end else "In progress") if e.completed is False else ""}
         for e in profile.education
     ]
+    for skill in profile.skills:  # a basic skill the headline names must also appear in the skills list
+        listed = any(n.casefold().startswith(skill.name.casefold()) for _, ns in ordered_groups for n in ns)
+        if skill.proficiency == "Familiar" and not listed and skill.name.casefold() in (profile.headlines.get(focus) or "").casefold():
+            group = next((ns for c, ns in ordered_groups if c == skill.category), None)
+            if group is None:
+                group = []
+                ordered_groups.append((skill.category, group))
+            group.append(f"{skill.name} (basic)")
     ident = profile.identity
     return TailoredCV(
         name=ident.name,
-        title=profile.headlines.get(focus) or profile.headlines.get("default") or ident.title,
+        title=level_headline(adapt_headline(profile.headlines.get(focus) or profile.headlines.get("default") or ident.title, profile, matched)
+                             if focus != "Quantum Computing" else (profile.headlines.get(focus) or ident.title), job_title),
         email=ident.email,
         phone=ident.phone or "",
-        location=ident.location,
+        location=f"{ident.location} • {ident.availability}" if ident.availability else ident.location,
         linkedin=ident.linkedin or "",
         github=ident.github or "",
-        summary=profile.summary_variants.get(focus) or profile.summary,
-        skill_groups=ordered_groups,
+        summary=order_summary(profile.summary_variants.get(focus) or profile.summary, matched),
+        skill_groups=condense_groups(ordered_groups, matched_keys, job_title),
         experience=experience,
         projects=projects,
         education=education,
-        extras=[*profile.certifications, *profile.publications],
+        extras=pick_certifications(profile.certifications, matched, job_title),
+        publications=list(profile.publications),
+        languages=[language_label(language) for language in profile.identity.languages],
+        projects_first=projects_first,
         matched=matched,
         unverified=unverified,
     )
 
 
 def render_cv(cv: TailoredCV, font_pt: float = 10.0, margin_cm: float = 1.8) -> str:
-    out = [page_setup(font_pt, margin_cm)]
+    out = [page_setup(font_pt, margin_cm, f"{cv.name} - CV", cv.name)]
     out.append(
         "#cv_header(name: {n}, title: {t}, email: {e}, phone: {p}, location: {l}, linkedin: {li}, github: {g})\n".format(
             n=typst_str(cv.name), t=typst_str(cv.title), e=typst_str(cv.email), p=typst_str(cv.phone),
@@ -247,9 +343,13 @@ def render_cv(cv: TailoredCV, font_pt: float = 10.0, margin_cm: float = 1.8) -> 
     out.append('#cv_section("Technical Skills")')
     for label, names in cv.skill_groups:
         out.append(f"- *{label}:* #{typst_str(', '.join(names))}")
+    if cv.languages:
+        out.append(f"- *Languages:* #{typst_str(', '.join(cv.languages))}")
     out.append("")
 
-    if cv.experience:
+    def experience_section() -> None:
+        if not cv.experience:
+            return
         out.append('#cv_section("Experience")')
         for exp in cv.experience:
             bullets = ", ".join(typst_str(b) for b in exp["bullets"])
@@ -260,7 +360,9 @@ def render_cv(cv: TailoredCV, font_pt: float = 10.0, margin_cm: float = 1.8) -> 
             )
         out.append("")
 
-    if cv.projects:
+    def projects_section() -> None:
+        if not cv.projects:
+            return
         out.append('#cv_section("Projects")')
         for proj in cv.projects:
             items = [proj["description"], *proj["highlights"]]
@@ -273,18 +375,28 @@ def render_cv(cv: TailoredCV, font_pt: float = 10.0, margin_cm: float = 1.8) -> 
             )
         out.append("")
 
+    for section in ((projects_section, experience_section) if cv.projects_first else (experience_section, projects_section)):
+        section()
+
     if cv.education:
         out.append('#cv_section("Education")')
         for edu in cv.education:
-            topics = f"[#list({typst_str('Focus: ' + ', '.join(edu['topics']))})]" if edu["topics"] else "[]"
+            focus_line = ("Focus: " + ", ".join(edu["topics"])) if edu["topics"] else ""
+            items = [". ".join(x for x in (edu.get("status", ""), focus_line) if x)] if (edu.get("status") or focus_line) else []
+            topics = f"[#list({', '.join(typst_str(i) for i in items)})]" if items else "[]"
             out.append(
                 f"#cv_entry(title: {typst_str(edu['degree'])}, subtitle: {typst_str(edu['institution'])}, "
                 f"date: {typst_str(edu['period'])}, description: {topics})"
             )
         out.append("")
     if cv.extras:
-        out.append('#cv_section("Certifications & Publications")')
+        out.append('#cv_section("Certifications")')
         out.append(f"#list({', '.join(typst_str(x) for x in cv.extras)})")
+        out.append("")
+    if cv.publications:
+        out.append('#cv_section("Publications")')
+        out.append(f"#list({', '.join(typst_str(x) for x in cv.publications)})")
+        out.append("")
     return "\n".join(out) + "\n"
 
 
@@ -304,8 +416,8 @@ def build_cover_letter(
 
 def render_letter(profile: MasterProfile, paragraphs: Sequence[str]) -> str:
     ident = profile.identity
-    contact = " | ".join(x for x in [ident.location, ident.email, ident.phone or "", ident.linkedin or ""] if x)
-    out = [PAGE_SETUP, "#set par(leading: 0.7em, spacing: 1.1em)"]
+    contact = " • ".join(x for x in [ident.location, ident.email, ident.phone or "", ident.linkedin or ""] if x)
+    out = [page_setup(title=f"{ident.name} - Cover letter", author=ident.name), "#set par(leading: 0.7em, spacing: 1.1em)"]
     out.append(f"#letter_header(name: {typst_str(ident.name)}, contact: {typst_str(contact)})")
     out.append(f"#{typst_str(date.today().isoformat())}\n")
     for para in paragraphs:
@@ -439,7 +551,7 @@ def company_paragraph(conn: Any, profile: MasterProfile, job_id: int, company: s
 def save_job_answer(folder: Path, pattern: str, answer: str, note: str) -> None:
     """Add or replace one approved answer in the application's answers.yaml, keeping the ones written by hand."""
     path = folder / "answers.yaml"
-    data = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) if path.is_file() else {}
+    data = read_yaml(path)
     kept = [a for a in data.get("answers", []) if a.get("note") != note]
     data["answers"] = kept + [{"pattern": pattern, "answer": answer, "approved": True, "note": note}]
     path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=120), encoding="utf-8")
@@ -452,13 +564,16 @@ def tailor_job(
     out_root: Path = APPLICATIONS_DIR,
     dry_run: bool = False,
     review_model: bool = True,
+    keep_application: bool = False,
 ) -> Dict[str, Any]:
-    """`review_model=False` keeps the exact pre-flight checks and skips the model's review (apply reviews the filled form)."""
+    """`keep_application=True` regenerates the files of an application already queued (NEEDS_HUMAN, UNCONFIRMED) and only
+    repoints its paths, so no second application row appears. `review_model=False` keeps the exact pre-flight checks and skips the model's review (apply reviews the filled form)."""
     job_id = int(job["id"])
     company = job["company_name"]
-    matched_in = parse_json_list(job["matched_skills"])
+    posting = (job["cleaned_description"] or job["raw_description"] or "") if "cleaned_description" in job.keys() else ""
+    matched_in = list(dict.fromkeys([*parse_json_list(job["matched_skills"]),
+                                     *skill_match.posting_skills([sk.name for sk in profile.skills], posting)]))
     missing = parse_json_list(job["missing_keywords"])
-
     cv = build_cv(profile, matched_in, job_title=job["title"])
     if cv.unverified:
         logger.warning(f"Skills requested by ranker but not in profile were left out: {cv.unverified}", job_id=job_id)
@@ -475,7 +590,6 @@ def tailor_job(
     for lib in ("cv_lib.typ",):
         shutil.copy(TEMPLATES_DIR / lib, folder / lib)
     cv_typ, letter_typ = folder / "cv.typ", folder / "cover_letter.typ"
-    posting = (job["cleaned_description"] or job["raw_description"] or "") if "cleaned_description" in job.keys() else ""
     paragraphs = build_cover_letter(profile, company, job["title"], cv.matched, missing, cv, remote=bool(job["is_remote"]), posting=posting)
     company_line = company_paragraph(conn, profile, job_id, company, job["title"], posting, folder)
     if company_line:
@@ -485,8 +599,17 @@ def tailor_job(
     cv_pdf, letter_pdf = folder / "cv.pdf", folder / "cover_letter.pdf"
     cv = compile_cv_to_fit(profile, matched_in, cv_typ, cv_pdf, job_title=job["title"])
     compile_typst(letter_typ, letter_pdf)
-
     ats_ok, layout_ok, messages = verify_documents(cv_pdf, letter_pdf, profile)
+    owner = slugify(profile.identity.name).replace("-", "_").title()
+    cv_upload, letter_upload = folder / f"{owner}_CV.pdf", folder / f"{owner}_Cover_Letter.pdf"
+    shutil.copyfile(cv_pdf, cv_upload)
+    shutil.copyfile(letter_pdf, letter_upload)
+    try:
+        from tools.cv_review import render, review_folder
+        result["cv_review"] = review_folder(folder, posting, profile)
+        logger.info("CV against the posting: " + render(result["cv_review"]).splitlines()[0], job_id=job_id)
+    except Exception as exc:
+        logger.warning(f"CV review skipped: {exc}", job_id=job_id)
     try:
         from tools.preflight import review_application
         review = review_application(conn, job_id, profile, cv_pdf, folder, use_model=review_model)
@@ -495,10 +618,17 @@ def tailor_job(
             messages.append(f"Pre-flight says {review['verdict'].upper()}: read {folder / 'preflight.json'} before applying")
     except Exception as exc:
         logger.warning(f"Pre-flight review skipped: {exc}", job_id=job_id)
-    record_tailored_documents(
-        conn, job_id, str(cv_pdf), str(letter_pdf), ats_verified=ats_ok, layout_verified=layout_ok,
-        notes="; ".join(messages) or None,
-    )
+    if keep_application:
+        conn.execute(
+            "UPDATE applications SET cv_path = ?, cover_letter_path = ?, ats_verified = ?, layout_verified = ? "
+            "WHERE job_id = ? AND stage IN ('NEEDS_HUMAN', 'UNCONFIRMED')",
+            (str(cv_upload), str(letter_upload), int(ats_ok), int(layout_ok), job_id),
+        )
+    else:
+        record_tailored_documents(
+            conn, job_id, str(cv_upload), str(letter_upload), ats_verified=ats_ok, layout_verified=layout_ok,
+            notes="; ".join(messages) or None,
+        )
     METRICS.increment("tailored_total")
     result["status"] = "READY_TO_APPLY" if ats_ok and layout_ok else "TAILORED"
     result["messages"] = messages
@@ -519,7 +649,7 @@ def run_tailor(
     """Tailor SHORTLISTED jobs. `redo` also re-tailors TAILORED and READY_TO_APPLY ones, never APPLIED."""
     profile = load_profile(profile_path or DEFAULT_PROFILE_FILE)
     if min_score is None:
-        min_score = profile.preferences.shortlist_threshold
+        min_score = profile.preferences.lowest_cutoff()
     report = profile.audit_consistency()
     if not report.is_valid:
         raise ValueError(f"Master profile failed audit: {report.errors}")

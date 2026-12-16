@@ -28,7 +28,7 @@ class ProfileEngineTests(unittest.TestCase):
         profile = MasterProfile(
             identity=CandidateIdentity(
                 name="Ada Example",
-                email="ada@example.com",
+                email="ada.example@example.com",
                 location="Argentina",
             ),
             summary="Quantum software developer with Python and Qiskit.",

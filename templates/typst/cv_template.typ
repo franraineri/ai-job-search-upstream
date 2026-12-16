@@ -18,7 +18,7 @@
   title: "Software Engineer & Quantum Systems Developer",
   email: "you@example.com",
   phone: "+54 9 11 0000 0000",
-  location: "Remote",
+  location: "Argentina (Remote)",
   linkedin: "https://linkedin.com/in/your-handle",
   github: "https://github.com/your-handle"
 )
@@ -48,7 +48,7 @@ Software Engineer specializing in modern distributed backend architectures, high
 #cv_entry(
   title: "Engineering / Computer Science Degree",
   subtitle: "University",
-  location: "Anywhere",
+  location: "Argentina",
   date: "Graduated",
   description: [
     - Focus on Algorithms, Discrete Mathematics, and Software Architecture.

@@ -36,7 +36,7 @@ from tools.ingest_boards import GENERAL_SOURCES
 from tools.profile_manager import DEFAULT_PROFILE_FILE, load_profile, profile_needs_setup, save_profile
 from tools.profile_schema import RuleSetting, ScreeningRules
 
-CONFIG_DIR = ROOT_DIR / "config"
+from tools.paths import BACKUPS_DIR, CONFIG_DIR
 PRESETS_DIR = CONFIG_DIR / "presets"
 LOCAL_DIR = CONFIG_DIR / "local"
 GENERATED = "# presets.py:generated"
@@ -257,7 +257,7 @@ def apply_presets(
         companies_path.unlink()
     if update_profile:
         if profile_path.exists():
-            folder = backup_dir or ROOT_DIR / "backups"
+            folder = backup_dir or BACKUPS_DIR
             folder.mkdir(parents=True, exist_ok=True)
             shutil.copy(profile_path, folder / f"master_profile.before-preset-{datetime.now():%Y%m%d-%H%M%S}.yaml")
         save_profile(profile, profile_path)

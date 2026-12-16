@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import argparse
 import math
-import os
 import re
 import sys
 from pathlib import Path
@@ -19,7 +18,8 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-PROMPTS_PATH = ROOT_DIR / "config" / "prompts.yaml"
+from tools.paths import PROMPTS_FILE
+PROMPTS_PATH = PROMPTS_FILE
 
 from tools.config_loader import load_layered
 from tools.db import (
@@ -54,18 +54,8 @@ from tools.ranker_schema import QuantumJobEvaluation
 
 logger = get_logger("ranker")
 
-# Load environment if .env exists
-try:
-    dotenv_path = ROOT_DIR / ".env"
-    if dotenv_path.exists():
-        with open(dotenv_path, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if line and not line.startswith("#") and "=" in line:
-                    k, v = line.split("=", 1)
-                    os.environ.setdefault(k.strip(), v.strip())
-except Exception:
-    pass
+from tools.settings import load_env
+load_env()
 
 
 def load_config(profile_path: Optional[Path] = None) -> Tuple[Dict[str, Any], CareerPreferences, str]:
@@ -661,12 +651,13 @@ def run_ranker(
                 info.update(source=skip[0], reason=skip[1])
                 METRICS.increment(f"{skip[0]}_skipped")
             METRICS.increment("evaluated_total")
+            cutoff = prefs.cutoff_for(info.get("source"))
 
             # Funnel metrics recording
             if eval_res.should_veto:
                 METRICS.increment(veto_metric(eval_res))
                 METRICS.increment("ignored_total")
-            elif eval_res.overall_score >= threshold:
+            elif eval_res.overall_score >= cutoff:
                 METRICS.increment("shortlisted_total")
                 if eval_res.phd_requirement_analysis == "generic_hr_boilerplate":
                     METRICS.increment("phd_boilerplate_tolerated")
@@ -697,7 +688,7 @@ def run_ranker(
                     tailoring_recommendations=eval_res.tailoring_recommendations,
                     raw_eval=eval_res.model_dump(),
                     auto_update_status=job["status"] in RE_EVALUABLE_STATUSES,
-                    threshold=threshold,
+                    threshold=cutoff,
                     eval_source=info.get("source", "heuristic"),
                     eval_model=info.get("model") or None,
                     prefs_hash=phash,
@@ -708,7 +699,7 @@ def run_ranker(
                 "company": company_name,
                 "title": title,
                 "score": eval_res.overall_score,
-                "status": STATUS_SHORTLISTED if (eval_res.overall_score >= threshold and not eval_res.should_veto) else STATUS_IGNORED,
+                "status": STATUS_SHORTLISTED if (eval_res.overall_score >= cutoff and not eval_res.should_veto) else STATUS_IGNORED,
                 "veto_reason": eval_res.veto_reason,
                 "matched": eval_res.matched_skills,
             })
@@ -727,7 +718,7 @@ def run_ranker(
     shortlisted = [e for e in evaluated if e["status"] == STATUS_SHORTLISTED]
     if shortlisted:
         rule = "*" * 65
-        lines = ["", rule, f"     NEWLY SHORTLISTED OPPORTUNITIES FOR TAILORING (Score >= {threshold})", rule]
+        lines = ["", rule, f"     NEWLY SHORTLISTED OPPORTUNITIES FOR TAILORING (Score >= {min(threshold, prefs.heuristic_shortlist_threshold) if gateway is None else threshold})", rule]
         for item in shortlisted:
             lines.append(f"  - [{item['score']}/10] {item['company']} - {item['title']}")
             lines.append(f"    Matched: {', '.join(item['matched'][:5])}")

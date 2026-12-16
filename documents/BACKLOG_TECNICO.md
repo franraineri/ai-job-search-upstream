@@ -114,7 +114,7 @@ Cada ítem incluye alcance, archivos afectados y criterio de aceptación.
 
 ```bash
 # Desde el root del proyecto
-koda graphify /Users/you/devTools/ai-job-search
+koda graphify <repo>
 ```
 
 O desde el chat de Kiro:
