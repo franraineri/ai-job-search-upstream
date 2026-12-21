@@ -29,6 +29,16 @@ jobspy:
     - "Quantum Graduate Program"
     - "Quantum Working Student"
     - "Quantum Research Intern"
+    # Post-quantum cryptography (PQC) — NIST standards finalized 2024-2026, fast-growing sector.
+    # These terms contain "quantum" so they pass the require_keywords filter without changes.
+    - "Post-Quantum Cryptography Engineer"
+    - "Quantum-Safe Security Engineer"
+    - "Post-Quantum Security Developer"
+    - "Lattice Cryptography Engineer"
+    # To search for a non-quantum profile (backend, QA, data, etc.), override search_terms and
+    # require_keywords in config/local/portals.yaml using load_layered. Example:
+    #   search_terms: ["Senior Backend Engineer", "Python Developer Remote", "QA Automation Engineer"]
+    #   require_keywords: []   # remove quantum filter for general job search
   # Every term runs in every region. Indeed uses country_indeed, so each region sets its own.
   regions:
     - { name: "Worldwide remote", location: "Remote", country_indeed: "usa" }
@@ -105,3 +115,10 @@ niche_portals:
     enabled: false
     parser: "quantum_jobs"
     notes: "Disabled: the domain is parked for sale and has no listings."
+
+  - name: "Euraxess"
+    url: "https://euraxess.ec.europa.eu/jobs/search?keywords=quantum+software"
+    category: "research_europe"
+    enabled: false
+    parser: "generic_page"
+    notes: "EU research job portal (European Commission). No public RSS or JSON API — the /jobs/rss path returns 404 and the JSON API returns 403. Covers quantum, HPC, physics, and CS research positions across European institutions and startups. Enable once a scraper or partner feed becomes available. Alternative: check https://euraxess.ec.europa.eu/jobs manually with query 'quantum software engineer'."

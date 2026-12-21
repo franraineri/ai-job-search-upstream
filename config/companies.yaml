@@ -307,3 +307,53 @@ companies:
   - {name: "FirstPrinciples", ats_provider: "greenhouse", slug: "firstprinciples", domain: "", focus: "discovered", notes: "Found by ats_prober (6 open postings, 1 remote software)."}
   - {name: "Arqit", ats_provider: "greenhouse", slug: "arqitlimited", domain: "", focus: "discovered", notes: "Found by ats_prober (12 open postings, 0 remote software)."}
   - {name: "Zero Point Motion", ats_provider: "teamtailor", slug: "zeropointmotion", domain: "", focus: "discovered", notes: "Found by ats_prober (13 open postings, 0 remote software)."}
+
+  # ---------------------------------------------------------------------------
+  # Quantum companies added 2026-12-20: core quantum-software houses that were
+  # missing from direct ATS tracking. Slugs verified from each company's
+  # careers page; ATS confirmed via HTTP probe. Companies with 0 live postings
+  # at discovery time are still worth tracking — new roles appear infrequently.
+  # Workable slugs for Nu Quantum and Phasecraft are best-effort (derived from
+  # domain names); enable and test with `python -m tools ingest --sources ats`.
+  # ---------------------------------------------------------------------------
+  - name: "Quantinuum"
+    ats_provider: "lever"
+    slug: "quantinuum"
+    domain: "quantinuum.com"
+    focus: "quantum"
+    notes: "Merger of Honeywell Quantum + Cambridge Quantum. Trapped-ion hardware, Lambeq (QNLP), InQuanto chemistry. Lever board confirmed from careers page; API returns no postings when board is empty."
+
+  - name: "Oxford Quantum Circuits"
+    ats_provider: "smartrecruiters"
+    slug: "oxford-quantum-circuits"
+    domain: "oqc.tech"
+    focus: "quantum"
+    notes: "UK superconducting-qubit cloud (Toshiko QPU). SmartRecruiters slug confirmed (HTTP 200). Roles mix hardware and software; ranker filters hardware-only."
+
+  - name: "Photonic Inc"
+    ats_provider: "smartrecruiters"
+    slug: "photonic"
+    domain: "photonic.com"
+    focus: "quantum"
+    notes: "Canadian spin-photon qubit startup; software stack and control systems. SmartRecruiters slug confirmed (HTTP 200)."
+
+  - name: "Nu Quantum"
+    ats_provider: "workable"
+    slug: "nu-quantum"
+    domain: "nu-quantum.com"
+    focus: "quantum"
+    notes: "UK photonic qubit network startup; quantum networking software. Workable confirmed from careers page job links; slug derived from domain (best-effort — disable if ingestion errors appear)."
+
+  - name: "Phasecraft"
+    ats_provider: "workable"
+    slug: "phasecraft"
+    domain: "phasecraft.io"
+    focus: "quantum"
+    notes: "UK quantum algorithms startup; near-term hardware algorithms and software. Workable embed confirmed on careers page; slug derived from domain (best-effort)."
+
+  - name: "Pasqal"
+    ats_provider: "smartrecruiters"
+    slug: "pasqal"
+    domain: "pasqal.com"
+    focus: "quantum"
+    notes: "French neutral-atom QPU startup (Pulser SDK). SmartRecruiters slug probed at HTTP 200; careers page is JS-rendered so ATS could not be confirmed from HTML. Disable if ingestion errors appear."
