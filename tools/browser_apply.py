@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import unicodedata
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
@@ -52,32 +53,39 @@ logger = get_logger("browser_apply")
 
 # First match wins, so the more specific patterns come first.
 FIELD_PATTERNS: List[Tuple[str, "re.Pattern[str]"]] = [
-    ("cover_letter_file", re.compile(r"cover[\s_-]*letter", re.I)),
-    ("resume_file", re.compile(r"resume|r[eé]sum[eé]|\bcv\b|curriculum", re.I)),
-    ("email", re.compile(r"e[\s_-]?mail", re.I)),
-    ("phone", re.compile(r"phone|mobile|\btel(?:ephone)?\b|\bcell\b", re.I)),
+    ("cover_letter_file", re.compile(r"cover[\s_-]*letter|carta\s+de\s+(?:presentacion|motivacion|apresentacao)|anschreiben|lettre\s+de\s+motivation", re.I)),
+    ("resume_file", re.compile(r"resume|r[eé]sum[eé]|\bcv\b|curricul|hoja\s+de\s+vida|lebenslauf", re.I)),
+    ("email", re.compile(r"e[\s_-]?mail|\bcorreo\b|courriel", re.I)),
+    ("phone", re.compile(r"phone|mobile|\btel(?:ephone)?\b|\bcell\b|\btelefono\b|\btelefone\b|\btelefon\b|\bhandy\b|\bcelular\b|\bmovil\b|whats[\s_-]*app", re.I)),
     ("linkedin", re.compile(r"linkedin", re.I)),
     ("github", re.compile(r"github", re.I)),
     ("portfolio", re.compile(r"portfolio|personal[\s_-]*(?:site|website)|website", re.I)),
     ("headline", re.compile(r"\bheadline\b|professional (?:title|tagline)|\btagline\b|titular profesional", re.I)),
-    ("full_name", re.compile(r"first\s*(?:and|&|/)\s*last\s*name|name\s*(?:and|&)\s*surname|nombre\s+y\s+apellido", re.I)),
-    ("first_name", re.compile(r"first[\s_-]*name|given[\s_-]*name|\bfname\b", re.I)),
-    ("last_name", re.compile(r"last[\s_-]*name|family[\s_-]*name|surname|\blname\b", re.I)),
+    ("full_name", re.compile(r"first\s*(?:and|&|/)\s*last\s*name|name\s*(?:and|&)\s*surname|nombre\s+y\s+apellido|"
+                             r"nombre\s+completo|nome\s+completo|nom\s+complet|vollstandiger\s+name|legal[\s_-]*name", re.I)),
+    ("first_name", re.compile(r"first[\s_-]*name|given[\s_-]*name|\bfname\b|forename|primer(?:o)?\s+nombre|primeiro\s+nome|"
+                              r"\bvorname\b|\bprenom\b|^\s*nombres?\s*$", re.I)),
+    ("last_name", re.compile(r"last[\s_-]*name|family[\s_-]*name|surname|\blname\b|\bapellidos?\b|\bsobrenome\b|"
+                             r"\bnachname\b|\bfamilienname\b|nom\s+de\s+famille|\bcognome\b", re.I)),
     ("full_name", re.compile(r"full[\s_-]*name|^\s*name\b|\byour[\s_-]*name", re.I)),
     ("citizenship", re.compile(r"passport|citizenship|nationality|nacionalidad|ciudadan[ií]a|pasaporte", re.I)),
+    ("location", re.compile(r"\b(?:city|town|ciudad|cidade)\b[\s,/&()a-z-]*\b(?:country|pais|state|province)\b|"
+                            r"\blocation\s*\(\s*city\b", re.I)),
     ("country", re.compile(r"\bcountry\b|\bpa[ií]s\b", re.I)),
     ("school", re.compile(r"\bschool\b|\buniversity\b|\binstitution\b", re.I)),
     ("degree", re.compile(r"\bdegree\b", re.I)),
     ("discipline", re.compile(r"\bdiscipline\b|field[\s_-]*of[\s_-]*study|\bmajor\b", re.I)),
     ("end_month", re.compile(r"(?:end|graduation)[\s_-]*(?:date)?[\s_-]*month", re.I)),
     ("end_year", re.compile(r"(?:end|graduation)[\s_-]*(?:date)?[\s_-]*year", re.I)),
-    ("current_company", re.compile(r"(?:current|most recent)[\s/a-z-]*company|current employer|^\s*company(?: name)?\b|empresa actual", re.I)),
-    ("current_title", re.compile(r"(?:current|most recent)[\s/a-z-]*(?:job )?title|^\s*(?:job )?title\b|cargo actual|puesto actual", re.I)),
+    ("current_company", re.compile(r"(?:current|most recent|latest)[\s/a-z()-]*(?:company|employer|organi[sz]ation)\b|"
+                                   r"^\s*company(?: name)?\b|empresa (?:actual|atual)|empleador actual|aktueller arbeitgeber|employeur actuel", re.I)),
+    ("current_title", re.compile(r"(?:current|most recent|latest)[\s/a-z-]*(?:title|role|position)\b|^\s*(?:job )?title\b|"
+                                 r"cargo (?:actual|atual)|puesto actual", re.I)),
     ("start_month", re.compile(r"start[\s_-]*(?:date)?[\s_-]*month", re.I)),
     ("start_year", re.compile(r"start[\s_-]*(?:date)?[\s_-]*year", re.I)),
-    ("location", re.compile(r"\bcity\b|\blocation\b|where.*(?:based|located)|current[\s_-]*location", re.I)),
+    ("location", re.compile(r"\bcity\b|\blocation\b|where.*(?:based|located)|current[\s_-]*location|^\s*(?:ciudad|cidade|ubicacion|localizacao)\b", re.I)),
 ]
-WHERE_BASED = re.compile(r"preferred (?:main )?location|^\s*current location\b|^\s*where (?:are you|do you (?:currently )?live|are you currently)\s*(?:based|located|living)?\b(?!.*\b(?:hear|find|see|learn)\b)|^\s*d[oó]nde (?:viv|est[aá]s)", re.I)
+WHERE_BASED = re.compile(r"preferred (?:main )?location|^\s*current location\b|^\s*where (?:are you|do you (?:currently )?live|are you currently)\s*(?:based|located|living)?\b(?!.*\b(?:hear|find|see|learn)\b)|^\s*d[oó]nde (?:viv|est[aá]s)|^\s*where (?:would|will) you (?:be )?(?:located|based|working from|work from|working)\b", re.I)
 # Fields that depend on a short, plain label; a long question that merely mentions a country or a degree is never one.
 REUSABLE_KEYS = {"country"}  # forms ask for it twice: phone country code and country of residence
 NARROW_KEYS = {"start_month", "start_year", "citizenship", "country", "school", "degree", "discipline", "end_month", "end_year"}
@@ -92,6 +100,14 @@ SENSITIVE = re.compile(
 ID_NOISE = re.compile(
     r"(?<![0-9a-f])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f])|https?://\S+|\bquestion_\d+\b|\S*-radix-:\S*", re.IGNORECASE
 )
+LABEL_NOISE = re.compile(
+    r"\*|\(\s*(?:required|optional|obligatori[oa]|opcional|requerid[oa]|obrigat[oó]rio)\s*\)|\bfield-\d+(?:-[a-z]+)?\b|"
+    r"\b[a-z]{2}_\d{3,}\b|\burls?\[[^\]]*\]", re.IGNORECASE
+)
+def normalize_label(descriptor: str) -> str:
+    """A field label without accents, form noise (ids, asterisks, "(Optional)") or repeated spaces."""
+    text = "".join(c for c in unicodedata.normalize("NFKD", descriptor or "") if not unicodedata.combining(c))
+    return re.sub(r"\s+", " ", LABEL_NOISE.sub(" ", ID_NOISE.sub(" ", text))).strip()
 MAX_LABEL_CHARS = 90  # longer text is a custom question (visa, authorization...), never a profile field
 QUESTION_KEYS: List[Tuple[str, "re.Pattern[str]"]] = [
     ("school", re.compile(r"^\W*(?:at |from )?(?:which|what) (?:university|college|school|institution)\b|"
@@ -103,14 +119,23 @@ QUESTION_KEYS: List[Tuple[str, "re.Pattern[str]"]] = [
                             r"when did you (?:graduate|finish your degree)|a[nñ]o de (?:egreso|graduaci[oó]n)", re.I)),
     ("current_company", re.compile(r"(?:who|which company) (?:is your|do you work for|are you working for)|"
                                    r"(?:where|for whom) do you (?:currently )?work|current (?:employer|company)\b|"
-                                   r"d[oó]nde trabaj[aá]s", re.I)),
-    ("current_title", re.compile(r"what is your (?:current )?(?:job )?(?:title|role|position)\b|current (?:job )?title\b", re.I)),
+                                   r"your (?:current|most recent|latest)\b[^?]{0,30}\b(?:company|employer|organi[sz]ation)\b|"
+                                   r"donde trabajas", re.I)),
+    ("last_name", re.compile(r"^\W*(?:what is |what's )?your (?:preferred |legal )?(?:last|family) name\b|"
+                             r"^\W*(?:preferred|legal) (?:last|family) name\b", re.I)),
+    ("first_name", re.compile(r"(?:name|what) (?:that )?you(?:'d| would| wish to)? (?:prefer|like|want|go by)|"
+                              r"what name do you (?:go by|prefer|use)|(?:what|how) (?:should|do|can) we (?:call|address) you|"
+                              r"preferred (?:first |given )?name\b", re.I)),
+    ("email", re.compile(r"(?:what(?:'s| is)|please (?:provide|enter|share|give))[^?]{0,30}\be-?mail(?: address)?\b", re.I)),
+    ("phone", re.compile(r"(?:what(?:'s| is)|please (?:provide|enter|share|give))[^?]{0,35}\b(?:phone|mobile|cell|whatsapp)(?: number)?\b", re.I)),
+    ("current_title", re.compile(r"what is your (?:current )?(?:job )?(?:title|role|position)\b|current (?:job )?title\b|"
+                                 r"your (?:current|most recent|latest)\b[^?]{0,20}\b(?:job title|title|role|position)\b", re.I)),
 ]
 
 
 def question_key(descriptor: str) -> Optional[str]:
     """A profile key for a question worded as a sentence ("At which university did you earn your degree?"), or None."""
-    text = re.sub(r"\s+", " ", ID_NOISE.sub(" ", descriptor or "")).strip()
+    text = normalize_label(descriptor)
     if len(text) > 160 or SENSITIVE.search(text):
         return None
     return next((key for key, pattern in QUESTION_KEYS if pattern.search(text)), None)
@@ -479,7 +504,7 @@ def classify_field(descriptor: str, tag: str = "input", input_type: str = "text"
         return None
     if input_type == "file" and re.search(r"\bauto-?fill\b|\bparse (?:your |my )?r[eé]sum[eé]\b|\bimport from\b", descriptor or "", re.I):
         return None  # Ashby "Autofill from resume": uploading there re-renders the form and leaves the real Resume field empty
-    descriptor = re.sub(r"\s+", " ", ID_NOISE.sub(" ", descriptor)).strip()
+    descriptor = normalize_label(descriptor)
     if input_type == "file" and len(descriptor) > MAX_LABEL_CHARS:
         head = descriptor[:60]  # a long upload box repeats its title and hints (Teamtailor); the title is at the start
         for key in ("cover_letter_file", "resume_file"):
