@@ -46,7 +46,14 @@ Posting = Dict[str, Any]
 DEFAULT_CONFIG: Dict[str, Any] = {
     "sources": ["remoteok", "remotive", "himalayas", "weworkremotely", "hackernews", "qubitsok", "jobicy", "arbeitnow",
                 "workingnomads", "getonbrd", "4dayweek", "landingjobs", "rss", "adzuna", "jooble",
-                "quantum_rss", "quantum_pages", "ibm", "amazon", "google", "inspire"],
+                "quantum_rss", "quantum_pages", "ibm", "amazon", "google", "inspire", "workable_search", "wordpress_jobs", "positions_api"],
+    "source_filters": {},
+    "exclude_keywords": [],
+    "workable_queries": [],
+    "workable_locations": [],
+    "workable_pages": 3,
+    "wordpress_sites": [],
+    "positions_sites": [],
     "require_keywords": ["quantum", "qiskit", "qubit"],
     "title_keywords": ["software engineer", "software developer", "python", "backend", "back-end", "sdk", "compiler"],
     "himalayas_queries": ["quantum", "qiskit", "python software engineer"],
@@ -954,6 +961,10 @@ def fetch_inspire(cfg: Dict[str, Any]) -> List[Posting]:
     return jobs
 
 
+def _site_source(name: str) -> Callable[[Dict[str, Any]], List[Posting]]:
+    """A fetcher of tools/ingest_sites.py, imported on first use because that module builds on this one."""
+    from tools import ingest_sites
+    return getattr(ingest_sites, name)
 SOURCES: Dict[str, Callable[[Dict[str, Any]], List[Posting]]] = {
     "remoteok": fetch_remoteok,
     "remotive": fetch_remotive,
@@ -976,6 +987,9 @@ SOURCES: Dict[str, Callable[[Dict[str, Any]], List[Posting]]] = {
     "amazon": fetch_amazon,
     "google": fetch_google,
     "inspire": fetch_inspire,
+    "workable_search": lambda cfg: _site_source("fetch_workable_search")(cfg),
+    "wordpress_jobs": lambda cfg: _site_source("fetch_wordpress_jobs")(cfg),
+    "positions_api": lambda cfg: _site_source("fetch_positions_api")(cfg),
 }
 
 
@@ -1004,7 +1018,7 @@ GENERAL_SOURCES = [name for name in DEFAULT_CONFIG["sources"] if name not in QUA
 # Hosts of the boards above: a link to one of them is the board's page, never the employer's own site.
 BOARD_HOSTS = ("remoteok.com", "remotive.com", "himalayas.app", "weworkremotely.com", "news.ycombinator.com", "qubitsok.com",
                "jobicy.com", "arbeitnow.com", "arbeitnow.de", "arbeitnow.ch", "arbeitnow.fr", "arbeitnow.nl", "arbeitnow.co.uk", "workingnomads.com", "getonbrd.com", "4dayweek.io", "landing.jobs", "adzuna.com",
-               "adzuna.co.uk", "jooble.org", "inspirehep.net")
+               "adzuna.co.uk", "jooble.org", "inspirehep.net", "jobs.workable.com")
 
 
 def is_board_host(host: str, cfg: Optional[Dict[str, Any]] = None) -> bool:
@@ -1012,13 +1026,20 @@ def is_board_host(host: str, cfg: Optional[Dict[str, Any]] = None) -> bool:
     from urllib.parse import urlparse
     host = (host or "").lower().removeprefix("www.")
     cfg = cfg or DEFAULT_CONFIG
-    feeds = [f for key in ("rss_feeds", "quantum_rss_feeds", "quantum_jsonld_sites") for f in cfg.get(key) or []]
+    feeds = [f for key in ("rss_feeds", "quantum_rss_feeds", "quantum_jsonld_sites", "wordpress_sites", "positions_sites") for f in cfg.get(key) or []]
     hosts = BOARD_HOSTS + tuple((urlparse(f.get("url", "")).hostname or "").lower().removeprefix("www.") for f in feeds if isinstance(f, dict))
     return any(h and (host == h or host.endswith("." + h)) for h in hosts)
 
 
+def source_config(cfg: Dict[str, Any], source: str) -> Dict[str, Any]:
+    """`cfg` with the keyword lists a source overrides under `source_filters:` (a general board reads other roles than quantum)."""
+    override = (cfg.get("source_filters") or {}).get(source) or {}
+    return {**cfg, **{k: override[k] for k in ("title_keywords", "require_keywords", "exclude_keywords") if k in override}}
 def relevant(posting: Posting, cfg: Dict[str, Any]) -> bool:
-    """Keep a posting whose title/tags hit `title_keywords`, or whose text hits `require_keywords`."""
+    """Keep a posting whose title/tags hit `title_keywords`, or whose text hits `require_keywords`; a title with an `exclude_keywords` phrase never passes."""
+    title = str(posting.get("title", "")).lower()
+    if any(k.lower() in title for k in cfg.get("exclude_keywords") or []):
+        return False
     head = f"{posting.get('title', '')} {posting.get('tags', '')}".lower()
     body = f"{head} {_text(posting.get('raw_description', ''))[:6000]}".lower()
     return any(k.lower() in head for k in cfg["title_keywords"]) or any(k.lower() in body for k in cfg["require_keywords"])
@@ -1048,6 +1069,7 @@ def run_board_ingestion(config_file: Optional[Path] = None, db_path: Optional[Pa
                 continue
             try:
                 postings = fetch(cfg)
+                source_cfg = source_config(cfg, name)
             except Exception as exc:
                 logger.error(f"Failed fetching {name}: {exc}")
                 stats["sources_failed"] += 1
@@ -1058,7 +1080,7 @@ def run_board_ingestion(config_file: Optional[Path] = None, db_path: Optional[Pa
             for p in postings:
                 if not p.get("company") or not p.get("title") or not p.get("url"):
                     continue
-                if not relevant(p, cfg):
+                if not relevant(p, source_cfg):
                     stats["irrelevant"] += 1
                     continue
                 in_cooldown, _ = check_company_cooldown(conn, p["company"])
@@ -1102,7 +1124,7 @@ if __name__ == "__main__":
             except Exception as exc:
                 print(f"{source}: FAILED {exc}")
                 continue
-            kept = [p for p in fetched if relevant(p, board_cfg)]
+            kept = [p for p in fetched if relevant(p, source_config(board_cfg, source))]
             print(f"{source}: {len(fetched)} fetched, {len(kept)} relevant")
             for p in kept[:5]:
                 print(f"   - {p['company']} | {p['title']} | {p['location']}")

@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     http_deadline: float = -1.0  # seconds for one whole HTTP call; negative: max(30, 4 x timeout); 0: off
     failures: Optional[str] = None  # failure register file (default reports/failures.json)
     log_dir: Optional[str] = None  # per-run JSON logs (default reports/logs)
+    local_llm: str = "auto"  # auto: use the local Ollama server when it runs and no OPENAI_API_KEY is set; off: never
+    auto_answer: bool = True  # AI_JOB_SEARCH_AUTO_ANSWER=off stops the model from answering form questions the bank cannot
+    cv_photo: bool = True  # AI_JOB_SEARCH_CV_PHOTO=off keeps the photo off the CV (forms that ask for one still get it)
     form_check: bool = True  # prepare reads Greenhouse/Ashby/Lever forms through their APIs
     form_agent: str = "unrecognised"  # off | unrecognised | always (tools/form_agent.py)
     form_agent_backend: str = "local"  # local | remote | custom

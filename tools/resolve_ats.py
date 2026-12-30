@@ -314,6 +314,7 @@ def resolve_pending(db_path: Optional[Path] = None, job_id: Optional[int] = None
             stats["changes"].append(f"#{row['id']} {row['company']} - {row['title']}: {found.how} -> {found.url}")
             if not dry_run:
                 update_job_source(conn, row["id"], found.url, found.portal)
+                conn.commit()  # the cache writes through its own connection: an open write here would lock it out
         conn.commit()
     logger.info("ATS link resolution", checked=stats["checked"], resolved=stats["resolved"], unresolved=len(stats["unresolved"]))
     return stats

@@ -365,6 +365,52 @@ def fetch_aqarios_jobs(slug: str = "") -> List[Posting]:
     return jobs
 
 
+ODOO_WORK_MODE = re.compile(r"\b(remote|hybrid|h[ií]brido|on-?site|presencial)\b", re.I)
+ODOO_MAX_PAGES = 5
+
+
+def fetch_odoo_jobs(slug: str, jobs_path: str = "/jobs") -> List[Posting]:
+    """A company site on Odoo's website recruitment (hr_recruitment): `<slug><jobs_path>` lists the jobs, each page has the
+    title in <h1> and a 'LATAM | hybrid' line, and the form is at <jobs_path>/apply/<job>. `slug` is the domain."""
+    base, path = f"https://{slug}", "/" + jobs_path.strip("/")
+    link_rx = re.compile(rf'href="({re.escape(path)}/(?!apply/|page/)[\w/-]+)"')
+    page_rx = re.compile(rf'href="({re.escape(path)}/page/\d+)"')
+    queue, seen, links = [f"{base}{path}"], set(), []
+    while queue and len(seen) < ODOO_MAX_PAGES:
+        listing = queue.pop(0)
+        if listing in seen:
+            continue
+        seen.add(listing)
+        resp = get_with_retry(listing, headers={"User-Agent": BROWSER_UA}, timeout=REQ_TIMEOUT)
+        if resp.status_code != 200:
+            raise SourceError(f"odoo:{slug}", resp.status_code, "jobs listing")
+        links += link_rx.findall(resp.text)
+        queue += [f"{base}{p}" for p in page_rx.findall(resp.text)]
+    jobs = []
+    for link in dict.fromkeys(links):
+        resp = get_with_retry(f"{base}{link}", headers={"User-Agent": BROWSER_UA}, timeout=REQ_TIMEOUT)
+        if resp.status_code != 200:
+            continue
+        raw_title = html.unescape(re.sub(r"<[^>]+>", "", (re.search(r"<h1[^>]*>(.*?)</h1>", resp.text, re.S) or [None, ""])[1])).strip()
+        title = re.sub(r"^\(\s*[\w-]+\s*\)\s*", "", " ".join(raw_title.split()))
+        lines = _page_lines(resp.text[resp.text.find("<main"):] if "<main" in resp.text else resp.text)
+        start = next((i for i, l in enumerate(lines) if title and title in l), 0)
+        location = next((l for l in lines[start:start + 6] if ODOO_WORK_MODE.search(l) and len(l) < 80), "")
+        jobs.append({"title": title, "url": f"{base}{link}", "location": location,
+                     "is_remote": bool(re.search(r"\bremote\b", location, re.I)),
+                     "raw_description": "\n".join(lines[start:]), "description_format": "text", "portal": f"odoo:{slug}"})
+    return jobs
+
+
+def _odoo_form(job_url: str, portal: str = "") -> str:
+    """Odoo serves the application at <jobs_path>/apply/<job>, next to the detail page."""
+    parsed = urlparse(job_url or "")
+    found = re.match(r"(.*/jobs)/(?:detail/)?([^/]+)$", parsed.path.rstrip("/"))
+    if not found or "/apply/" in parsed.path:
+        return job_url
+    return parsed._replace(path=f"{found.group(1)}/apply/{found.group(2)}", query="", fragment="").geturl()
+
+
 AMAZON_JOBS = "https://www.amazon.jobs"
 
 
@@ -492,6 +538,10 @@ PROVIDERS: Dict[str, Provider] = {p.name: p for p in (
     # A company's own careers site, approved by the user (Nov 2026) for Aqarios' quantum roles.
     Provider("aqarios", ("careers.aqarios.com",), lambda entry: fetch_aqarios_jobs(), _suffix("/apply"),
              re.compile(r"https://careers\.(aqarios)\.com/jobs/")),
+    # Odoo careers sites live on each company's own domain, so no host is approved here: the user approves each one in
+    # config/local/apply_hosts.yaml. `slug` is the domain and `jobs_path` (default /jobs) is set in companies.yaml.
+    Provider("odoo", (), lambda entry: fetch_odoo_jobs(entry["slug"], str(entry.get("jobs_path") or "/jobs")), _odoo_form,
+             form_from_portal=True, ingest_only=True),
     # Apply-only: postings arrive from job boards, there is no board API to ingest.
     # Large employers: give the companies.yaml entry a `search` term so only matching postings are listed.
     Provider("workday", ("myworkdayjobs.com", "workday.com"), _by_slug_and_search(fetch_workday_jobs),
@@ -499,7 +549,8 @@ PROVIDERS: Dict[str, Provider] = {p.name: p for p in (
              slug_of=lambda m: f"{m.group(1)}.{m.group(2)}/{m.group(3)}"),
     Provider("smartrecruiters", ("smartrecruiters.com",), _by_slug_and_search(fetch_smartrecruiters_jobs),
              url_pattern=re.compile(r"https://(?:jobs|careers)\.smartrecruiters\.com/([\w-]+)")),
-    Provider("workable", ("workable.com",), _by_slug(fetch_workable_jobs), _workable_form,
+    # apply.workable.com only: jobs.workable.com is the search board, whose links resolve_ats turns into the company form.
+    Provider("workable", ("apply.workable.com",), _by_slug(fetch_workable_jobs), _workable_form,
              re.compile(r"https://apply\.workable\.com/(?!j/)([\w-]+)/")),
     Provider("recruitee", ("recruitee.com",), _by_slug(fetch_recruitee_jobs), _suffix("/c/new"),
              re.compile(r"https://([\w-]+)\.recruitee\.com/")),

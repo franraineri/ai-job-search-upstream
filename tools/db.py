@@ -476,9 +476,25 @@ def _migration_7_checkpoints(conn: sqlite3.Connection) -> None:
     )
 
 
+def _migration_8_learned_answers(conn: sqlite3.Connection) -> None:
+    """Form answers the system learned: from the model (auto), from what you typed on a form you sent (user), or confirmed by
+    a sent application. One row per question (and per company for role-bound questions); `history` keeps what each replaced."""
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS learned_answers (
+            key TEXT PRIMARY KEY, question TEXT NOT NULL, answer TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'short',
+            source TEXT NOT NULL DEFAULT 'auto', facts TEXT NOT NULL DEFAULT '[]', facts_hash TEXT NOT NULL DEFAULT '',
+            profile_hash TEXT NOT NULL DEFAULT '', unknown INTEGER NOT NULL DEFAULT 0, uses INTEGER NOT NULL DEFAULT 0,
+            confirmed INTEGER NOT NULL DEFAULT 0, history TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_learned_answers_source ON learned_answers(source, unknown);
+        """
+    )
+
+
 MIGRATIONS = [(1, _migration_1_evaluation_columns), (2, _migration_2_job_tracking), (3, _migration_3_llm_and_runs),
               (4, _migration_4_llm_call_steps), (5, _migration_5_application_registry), (6, _migration_6_posting_refs),
-              (7, _migration_7_checkpoints)]
+              (7, _migration_7_checkpoints), (8, _migration_8_learned_answers)]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 
@@ -575,6 +591,43 @@ def artifact_get(conn: sqlite3.Connection, kind: str, key: str, version: str = "
     if row is None or (row["expires_at"] and row["expires_at"] < _now_iso()):
         return None
     return row["value"]
+
+
+LEARNED_FIELDS = ("key", "question", "answer", "kind", "source", "facts", "facts_hash", "profile_hash", "unknown", "uses", "confirmed",
+                  "history", "created_at", "updated_at")
+
+
+def learned_answer_get(conn: sqlite3.Connection, key: str) -> Optional[sqlite3.Row]:
+    return conn.execute("SELECT * FROM learned_answers WHERE key = ?", (key,)).fetchone()
+
+
+def learned_answer_put(conn: sqlite3.Connection, row: Dict[str, Any]) -> None:
+    """Insert or replace one learned answer; `row` holds LEARNED_FIELDS (timestamps are filled in)."""
+    now = _now_iso()
+    values = {**row, "updated_at": now}
+    values.setdefault("created_at", now)
+    cols = [c for c in LEARNED_FIELDS if c in values]
+    conn.execute(f"INSERT INTO learned_answers ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))}) "
+                 f"ON CONFLICT(key) DO UPDATE SET {', '.join(f'{c} = excluded.{c}' for c in cols if c not in ('key', 'created_at'))}",
+                 [values[c] for c in cols])
+
+
+def learned_answer_bump(conn: sqlite3.Connection, key: str, column: str) -> None:
+    if column not in ("uses", "confirmed"):
+        raise ValueError(column)
+    conn.execute(f"UPDATE learned_answers SET {column} = {column} + 1, updated_at = ? WHERE key = ?", (_now_iso(), key))
+
+
+def learned_answers_list(conn: sqlite3.Connection, include_unknown: bool = False) -> List[sqlite3.Row]:
+    sql = "SELECT * FROM learned_answers" + ("" if include_unknown else " WHERE unknown = 0") + " ORDER BY confirmed DESC, uses DESC, updated_at DESC"
+    return conn.execute(sql).fetchall()
+
+
+def artifact_list(conn: sqlite3.Connection, kind: str, version: str = "1") -> List[str]:
+    """The stored values of one kind (unexpired), oldest first."""
+    rows = conn.execute("SELECT value FROM artifacts WHERE kind = ? AND version = ? AND (expires_at IS NULL OR expires_at >= ?) ORDER BY created_at",
+                        (kind, version, _now_iso())).fetchall()
+    return [r["value"] for r in rows]
 
 
 def artifact_put(conn: sqlite3.Connection, kind: str, key: str, value: str, version: str = "1", ttl_days: Optional[float] = None) -> None:

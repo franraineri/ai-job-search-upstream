@@ -51,7 +51,13 @@ def _answer_gaps(db_path: Optional[Path] = None) -> int:
     try:
         with get_db(db_path) as conn:
             row = conn.execute("SELECT COUNT(*) AS n FROM answer_gaps").fetchone()
-            return int(row["n"]) if row else 0
+            total = int(row["n"]) if row else 0
+        from tools.answer_bank import gap_covered
+        from tools.profile_manager import load_profile
+        profile = load_profile()
+        with get_db(db_path) as conn:
+            rows = conn.execute("SELECT question, topics FROM answer_gaps").fetchall()
+        return sum(1 for r in rows if not gap_covered(profile, r["question"], r["topics"] or "")) if rows else total
     except Exception:
         return 0
 

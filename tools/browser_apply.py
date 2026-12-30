@@ -139,6 +139,11 @@ def question_key(descriptor: str) -> Optional[str]:
     if len(text) > 160 or SENSITIVE.search(text):
         return None
     return next((key for key, pattern in QUESTION_KEYS if pattern.search(text)), None)
+PHOTO_FILE = re.compile(r"\bphotos?\b|\bpicture\b|\bheadshot\b|\bavatar\b|\bfotos?\b|fotograf[ií]a|imagen de perfil|foto de perfil|\bselfie\b|profile (?:image|pic)", re.I)
+NOT_A_PORTRAIT = re.compile(r"\b(?:id|identity|identification|passport|dni|licen[sc]e|document|pasaporte|documento)\b", re.I)
+def is_photo_field(descriptor: str) -> bool:
+    """A file field that asks for a portrait. A photo of an ID or passport is a document, never the headshot."""
+    return bool(PHOTO_FILE.search(descriptor or "")) and not NOT_A_PORTRAIT.search(descriptor or "")
 CERTIFICATE_FILE = re.compile(r"certificat|diploma|\bcredentials?\b|certificaci[oó]n|zertifikat", re.I)
 
 
@@ -320,13 +325,31 @@ def _start_recorder(page: Any) -> None:
         logger.debug(f"form recorder not installed: {exc}")
 
 
+def _learn_auto(conn: Any, snapshot: Any, fills: Sequence[Dict[str, Any]], job_id: int) -> str:
+    """After a send: the automatic answers the form kept are confirmed, the ones a person edited are replaced (tools/auto_answer.py)."""
+    try:
+        from tools import auto_answer
+        from tools.preflight import load_job
+        counts = auto_answer.learn_from_form(snapshot if isinstance(snapshot, list) else [], fills, load_job(conn, job_id))
+    except Exception as exc:
+        logger.warning(f"Could not update the learned answers: {exc}")
+        return ""
+    if not any(counts.values()):
+        return ""
+    line = (f"Learned answers: {counts['confirmed']} confirmed, {counts['corrected']} corrected by you, "
+            f"{counts['learned']} new from what you typed.")
+    logger.info(line)
+    return line
+
+
 def _learn_from_submit(conn: Any, page: Any, app: Any, job_id: int, profile: MasterProfile, profile_path: Optional[Path],
-                       tool_indexes: Sequence[int]) -> str:
+                       tool_indexes: Sequence[int], fills: Sequence[Dict[str, Any]] = ()) -> str:
     """After a confirmed send: store what the person typed (fields the tool did not fill) for this and later applications."""
     try:
         snapshot = page.evaluate(LAST_FORM_JS)
     except Exception:
         snapshot = None
+    _learn_auto(conn, snapshot, fills, job_id)
     if not isinstance(snapshot, list):
         return ""
     try:
@@ -531,6 +554,8 @@ def classify_field(descriptor: str, tag: str = "input", input_type: str = "text"
                 return key
         if CERTIFICATE_FILE.search(descriptor):
             return "certificates_file"
+        if is_photo_field(descriptor):
+            return "photo_file"
         return None
     if input_type == "email":
         return "email"
@@ -739,6 +764,9 @@ def plan_fills(
     files: Dict[str, Optional[str]] = {"resume_file": cv_path, "cover_letter_file": cover_letter_path}
     if any(f.get("type") == "file" and CERTIFICATE_FILE.search(f.get("descriptor") or "") for f in fields):
         files["certificates_file"] = certificates_path()
+    if any(f.get("type") == "file" and is_photo_field(f.get("descriptor") or "") for f in fields):
+        from tools.photo import form_photo
+        files["photo_file"] = form_photo()
     for f in fields:
         if f.get("type") != "file" and not (f.get("descriptor") or "").strip():
             continue  # unlabeled helper inputs that sit behind a styled dropdown
@@ -914,6 +942,22 @@ def fill_combo(page: Any, selector: str, key: str, value: str) -> bool:
     return False
 
 
+def combo_options(page: Any, selector: str) -> List[str]:
+    """The options a dropdown lists when opened, untyped; [] when it shows none."""
+    try:
+        page.evaluate("document.activeElement && document.activeElement.blur()")
+        _open_combo(page, selector)
+        page.wait_for_timeout(500)
+        options = page.eval_on_selector_all(_option_selector(page, selector), "els => els.map(e => e.innerText.trim())")
+        page.evaluate("document.activeElement && document.activeElement.blur()")
+        return [o for o in options if o][:200]
+    except Exception:
+        return []
+
+
+COMBO_RESOLVER: Dict[str, Any] = {}  # set per form by _bank_answers: question + options -> option
+
+
 ACTION_TIMEOUT_MS = 8000     # one click, fill or upload; a stuck element fails fast instead of the default 30 s
 FILL_BUDGET_SECONDS = 240    # the whole fill phase; past it the form is reported as stuck
 
@@ -1026,6 +1070,14 @@ def apply_fills(page: Any, fills: List[Dict[str, Any]], budget_seconds: float = 
                         if fill_combo(page, selector, "answer", broader):
                             fill["value"], picked = broader, True
                             break
+                resolver = COMBO_RESOLVER.get("form")
+                if not picked and resolver is not None and fill.get("label"):
+                    listed = combo_options(page, selector)
+                    choice = resolver(fill["label"], listed) if listed else None
+                    if choice and fill_combo(page, selector, "answer", choice):
+                        logger.info(f"{fill['key']}={fill['value']!r} matched no option; picked {choice!r} from your facts")
+                        fill["value"], picked = choice, True
+                        fill["note"] = f"auto:short:{COMBO_RESOLVER.get('last_key', '')}"
                 if not picked:
                     logger.info(f"No clear option for {fill['key']}={fill['value']!r}; left for you.")
                     continue
@@ -1564,10 +1616,11 @@ def run_apply(
                     print(f"  Uploaded: {', '.join(by_chooser)} through the form's file chooser")
             filled += _fill_follow_ups(conn, job_id, profile, page, fields, fills, answers, app)
             lost = verify_commits(page, fills)
-            retry = [f for f in fills if f.get("error") == "not kept by the page" and f["kind"] == "text"]
+            retry = [f for f in fills if f.get("error") == "not kept by the page" and f["kind"] in ("text", "select", "combo")]
             if retry:
-                # Browser autofill can overwrite fields typed earlier (city, country) when a later one is focused; it acts once per
-                # field, so a second pass sticks. Only text fields: re-picking options or files could duplicate them.
+                # Browser autofill can overwrite fields typed earlier (city, country) when a later one is focused, and Workable resets
+                # fields after it parses the uploaded CV; a second pass sticks. Single-value fields only: ticks and files could duplicate.
+                page.wait_for_timeout(1500)
                 for f in retry:
                     f.pop("error", None)
                 filled += apply_fills(page, retry) - len(retry)  # they were already counted once
@@ -1626,7 +1679,7 @@ def run_apply(
                 summary.append("            Open the real application page yourself; nothing useful was filled.")
             if detect_captcha(page.content()):
                 summary.append("  NOTE:     A CAPTCHA widget is on the page. If it asks, solve it yourself; this tool will not.")
-            drafted = drafted_letter or any((f.get("note") or "").startswith(("composed", "motivation")) for f in fills)  # follow-ups included
+            drafted = drafted_letter or any((f.get("note") or "").startswith(("composed", "motivation", "auto:long")) for f in fills)  # follow-ups included
             result = _run_preflight(conn, job_id, profile, app, fills, left, answers, preflight_fn, use_model=drafted)
             summary.append(render_preflight_text(result))
             recognised = form_recognised(fields)
@@ -1688,6 +1741,11 @@ def run_apply(
                     pass
                 if outcome == "confirmed":
                     _save_submit_result(app, outcome, server)
+                    try:
+                        snapshot = page.evaluate(LAST_FORM_JS)
+                    except Exception:
+                        snapshot = None
+                    _learn_auto(conn, snapshot, fills, job_id)
                     confirm_application(conn, job_id, cooldown_days=profile.preferences.company_cooldown_days,
                                         notes=f"Filled {filled} field(s); submitted by the tool after explicit confirmation; confirmation page seen")
                     try:
@@ -1727,7 +1785,7 @@ def run_apply(
                 return "pending"
             if hand_over:
                 return _wait_for_human_submit(conn, page, app, job_id, profile, summary, blockers, hand_over_minutes,
-                                              learn=lambda: _learn_from_submit(conn, page, app, job_id, profile, profile_path, tool_indexes))
+                                              learn=lambda: _learn_from_submit(conn, page, app, job_id, profile, profile_path, tool_indexes, fills))
             if submit:
                 summary.append("  AUTO-SUBMIT BLOCKED: " + "; ".join(blockers) + ". Review and submit yourself, or fix these and run again.")
                 if input_fn is not input:  # an unattended run (pipeline apply): queue it instead of waiting at a prompt
@@ -1737,7 +1795,7 @@ def run_apply(
             if not human_checkpoint("\n".join(summary), input_fn=input_fn):
                 logger.info("No confirmation received. Job stays READY_TO_APPLY.")
                 return "pending"
-            _learn_from_submit(conn, page, app, job_id, profile, profile_path, tool_indexes)
+            _learn_from_submit(conn, page, app, job_id, profile, profile_path, tool_indexes, fills)
         confirm_application(conn, job_id, cooldown_days=profile.preferences.company_cooldown_days, notes=f"Filled {filled} field(s); submitted by candidate")
         METRICS.increment("applied_total")
         logger.info(f"Recorded APPLIED for job {job_id}; cooldown started for {app['company_name']}.")
@@ -1927,7 +1985,15 @@ def _bank_answers(conn: Any, job_id: int, profile: MasterProfile, fields: List[D
         from tools.llm import LLMGateway, llm_configured
         from tools.preflight import load_job
         gateway = LLMGateway(conn, use_cache=True) if llm_configured() else None
-        return answer_form(conn, profile, load_job(conn, job_id), fields, gateway, skip_indexes=skip)
+        job = load_job(conn, job_id)
+        from tools import auto_answer
+
+        def pick(question: str, options: List[str]) -> Optional[str]:
+            found = auto_answer.resolve(gateway, profile, job, question, "select-one", "en", options)
+            COMBO_RESOLVER["last_key"] = found.key if found else ""
+            return found.answer if found else None
+        COMBO_RESOLVER["form"] = pick
+        return answer_form(conn, profile, job, fields, gateway, skip_indexes=skip)
     except Exception as exc:
         logger.warning(f"Answer bank skipped: {exc}")
         return {"answers": [], "ticks": [], "report": [f"skipped ({exc})"], "language": "en", "own_words": False}

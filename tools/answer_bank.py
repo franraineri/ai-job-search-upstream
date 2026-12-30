@@ -676,6 +676,23 @@ def record_gap(conn: Any, question: str, topics: Sequence[str], company: str) ->
         (question[:300], ",".join(topics), company))
 
 
+def auto_resolve(gateway: Any, profile: MasterProfile, job: Dict[str, Any], label: str, field: Dict[str, Any], lang: str,
+                 options: Sequence[str] = ()) -> Optional[Any]:
+    """Last resort before a gap: the model answers from the candidate's own facts, or a cached answer is reused (tools/auto_answer.py)."""
+    from tools import auto_answer
+    kind = "textarea" if field.get("tag") == "textarea" else str(field.get("type") or "text")
+    return auto_answer.resolve(gateway, profile, job, label, kind, lang, options)
+
+
+VALUE_Q = re.compile(r"\b(?:proficien\w*|level of|how many|how much|years of|notice period|your (?:current |preferred |main )?(?:level|language|name|"
+                     r"title|company|employer|location|city|country|degree|major|username|handle|timezone|time zone)|which (?:location|city|country|"
+                     r"office|time ?zone))\b", re.I)  # asks for a value (a level, a number, a name), not a story
+
+
+def words_only_noise(question: str) -> bool:
+    return not re.search(r"[A-Za-z]{4,}", question)
+
+
 def answer_form(
     conn: Any, profile: MasterProfile, job: Dict[str, Any], fields: Sequence[Dict[str, Any]], gateway: Any,
     skip_indexes: Sequence[int] = (),
@@ -694,6 +711,13 @@ def answer_form(
         return short_label(text, limit=300)
     labels = [question_of(f) for f in fields]
     lang = form_language(labels)
+    tries = {"tried": 0, "answered": 0}
+
+    def attempt(question: str, target: Dict[str, Any], options: Sequence[str] = ()) -> Optional[Any]:
+        tries["tried"] += 1
+        found = auto_resolve(gateway, profile, job, question, target, lang, options)
+        tries["answered"] += found is not None
+        return found
     own_words = any(OWN_WORDS.search(l) for l in labels)
     regions = job_regions(job.get("location") or "", job.get("description") or "")
     from tools.preferences import regions_in
@@ -742,10 +766,26 @@ def answer_form(
             ticks.append(group[choice][0]["index"])
             report.append(f"rating ({how}): {question[:50]} -> {group[choice][1]}")
             continue
+        if stance is None and question and not words_only_noise(question):
+            auto = attempt(question, group[0][0], [label for _, label in group])
+            if auto is not None:
+                from tools.browser_apply import pick_option
+                choice = pick_option([label for _, label in group], "answer", auto.answer)
+                if choice is not None:
+                    ticks.append(group[choice][0]["index"])
+                    report.append(f"auto (from your facts): {question[:50]} -> {group[choice][1]}")
+                    continue
         if stance is None:
             continue
         from tools.browser_apply import pick_option
         choice = pick_option([label for _, label in group], "answer", localized(stance, lang))
+        if choice is None:
+            auto = attempt(question, group[0][0], [label for _, label in group])
+            choice = pick_option([label for _, label in group], "answer", auto.answer) if auto is not None else None
+            if choice is not None:
+                ticks.append(group[choice][0]["index"])
+                report.append(f"auto ({stance.id} matched no option, picked from your facts): {question[:45]} -> {group[choice][1]}")
+                continue
         if choice is not None:
             ticks.append(group[choice][0]["index"])
             report.append(f"{stance.id}: {question[:50]} -> {group[choice][1]}")
@@ -760,10 +800,19 @@ def answer_form(
             continue
         question = short_label(question_text, limit=300)
         stance = stance_for(profile, question, question_regions(question, regions))
+        wanted = localized(stance, lang).strip().casefold() if stance is not None else ""
+        hit = next(((f, l) for f, l in group if (f.get("descriptor") or "").strip().casefold() == wanted), None) if wanted else None
+        if hit is None and not any(f.get("value") for f, _ in group):
+            auto = attempt(question, group[0][0], [(f.get("descriptor") or "").strip() for f, _ in group])
+            if auto is not None:
+                hit = next(((f, l) for f, l in group if (f.get("descriptor") or "").strip().casefold() == auto.answer.casefold()), None)
+                if hit is not None:
+                    ticks.append(hit[0]["index"])
+                    report.append(f"auto (from your facts): {question[:50]} -> {hit[1]}")
+                    grouped_boxes |= {f["index"] for f, _ in group}
+                    continue
         if stance is None:
             continue
-        wanted = localized(stance, lang).strip().casefold()
-        hit = next(((f, l) for f, l in group if (f.get("descriptor") or "").strip().casefold() == wanted), None)
         if hit is not None:
             ticks.append(hit[0]["index"])
             report.append(f"{stance.id}: {question[:50]} -> {hit[1]}")
@@ -817,6 +866,15 @@ def answer_form(
                 and stance.answer not in YES_WORDS + NO_WORDS and not re.match(r"^\s*[\d$€£]", stance.answer):
             report.append(f"{stance.id}: skipped, a {len(stance.answer.split())}-word answer to an open question: {label[:50]}")
             stance = None  # "Male" was once sent to "looking at your ratings, which number is the most generous?"
+        options_here = [o for o in (field.get("options") or []) if str(o).strip()]
+        if stance is not None and options_here and not free_text_field(field):
+            from tools.browser_apply import pick_option
+            if pick_option(options_here, "answer", localized(stance, lang)) is None:
+                auto = attempt(label, field, options_here)
+                if auto is not None:
+                    answers.append(FormAnswer(pattern=pattern, answer=auto.answer, approved=True, note=f"auto:{auto.how}:{auto.key}"))
+                    report.append(f"auto ({stance.id} matched no option, picked from your facts): {label[:45]} -> {auto.answer[:40]}")
+                    continue
         if stance is not None:
             value = adapt_to_question(localized(stance, lang), label)
             if field.get("type") == "number":
@@ -830,7 +888,21 @@ def answer_form(
             answers.append(FormAnswer(pattern=pattern, answer=fact, approved=True, note="profile"))
             report.append(f"from_profile: {label[:50]} -> {fact[:40]}")
             continue
-        if not free_text_field(field) or (len(label) < 20 and not topics_of(label)):
+        choices = [o for o in (field.get("options") or []) if str(o).strip()]
+        if not free_text_field(field) and choices and len(label) >= 4 and (field.get("tag") in ("select", "button") or field.get("role") == "combobox"):
+            auto = attempt(label, field, choices)
+            if auto is not None:
+                answers.append(FormAnswer(pattern=pattern, answer=auto.answer, approved=True, note=f"auto:{auto.how}:{auto.key}"))
+                report.append(f"auto (from your facts): {label[:55]} -> {auto.answer[:40]}")
+            continue
+        if not free_text_field(field):
+            continue
+        if len(label) < 20 and not topics_of(label):
+            auto = attempt(label, field) if len(label) >= 8 else None
+            if auto is not None:
+                answers.append(FormAnswer(pattern=pattern, answer=auto.answer, approved=True, note=f"auto:{auto.how}:{auto.key}"))
+                report.append(f"auto ({auto.how}, from your facts): {label[:55]} -> {auto.answer[:40]}")
+                all_verbatim = False
             continue
         hit = index.match(label) if index is not None and not NOT_A_VALUE.search(label) else None
         if hit is not None and (lang == "en" or gateway is not None):
@@ -848,7 +920,14 @@ def answer_form(
             named = [e for e in entries_by_overlap(profile, label) if any(re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", e.text, re.I)
                                                                          for w in subjects if any(w == sk.name.casefold() for sk in profile.skills))]
             entries = named[:1]
-        if not entries and gateway is not None and not own_words and len(label) >= 25 \
+        if not entries and VALUE_Q.search(label):
+            auto = attempt(label, field)
+            if auto is not None:
+                answers.append(FormAnswer(pattern=pattern, answer=auto.answer, approved=True, note=f"auto:{auto.how}:{auto.key}"))
+                report.append(f"auto ({auto.how}, from your facts): {label[:55]} -> {auto.answer[:40]}")
+                all_verbatim = False
+                continue
+        if not entries and gateway is not None and not own_words and len(label) >= 25 and not VALUE_Q.search(label) \
                 and (OPEN_QUESTION.search(normalize_question(label)) or question_guidance(label)):
             related = entries_by_overlap(profile, label) or entries_for(profile, ["strengths", "about_me"])
             if ANECDOTE_Q.search(label) or DESIGN_Q.search(label):  # technical stories come from the real projects: give the model all of them
@@ -869,6 +948,12 @@ def answer_form(
                 all_verbatim = False
                 continue
         if not entries:
+            auto = attempt(label, field)
+            if auto is not None:
+                answers.append(FormAnswer(pattern=pattern, answer=auto.answer, approved=True, note=f"auto:{auto.how}:{auto.key}"))
+                report.append(f"auto ({auto.how}, from your facts): {label[:55]} -> {auto.answer[:40]}")
+                all_verbatim = False
+                continue
             record_gap(conn, label, topics, job.get("company", ""))
             report.append(f"GAP: {label[:70]}")
             all_verbatim = False
@@ -891,6 +976,12 @@ def answer_form(
             if text and (unsupported(text, allowed) or unsupported_claims(text, candidate_only)):
                 text = None
         if text is None:
+            auto = attempt(label, field)
+            if auto is not None:
+                answers.append(FormAnswer(pattern=pattern, answer=auto.answer, approved=True, note=f"auto:{auto.how}:{auto.key}"))
+                report.append(f"auto ({auto.how}, from your facts): {label[:55]} -> {auto.answer[:40]}")
+                all_verbatim = False
+                continue
             record_gap(conn, label, topics, job.get("company", ""))
             report.append(f"GAP (no answer in {LANG_NAMES.get(lang, lang)} passed the checks): {label[:60]}")
             all_verbatim = False
@@ -908,6 +999,8 @@ def answer_form(
             elif field.get("role") == "combobox" or field.get("tag") in ("select", "button"):
                 answers.append(FormAnswer(pattern=re.escape((field.get("descriptor") or "")[:80]), answer="Yes", approved=True, note="own_words"))
                 report.append("own-words declaration accepted: every free-text answer is your approved bank text")
+    if tries["tried"]:
+        report.append(f"auto-answer: tried {tries['tried']} question(s) nothing else answered, answered {tries['answered']} from your facts")
     return {"answers": answers, "ticks": ticks, "report": report, "language": lang, "own_words": own_words}
 
 
@@ -987,6 +1080,9 @@ def gap_covered(profile: MasterProfile, question: str, topics: str = "") -> bool
     """True when an approved stance now answers this recorded gap, or approved entries exist for its topics."""
     stance = stance_for(profile, question, set())
     if stance is not None and stance.approved:
+        return True
+    from tools import auto_answer
+    if auto_answer.cached(question, {}) is not None or auto_answer.known(question):
         return True
     wanted = [t for t in (topics or "").split(",") if t]
     return bool(wanted) and bool(entries_for(profile, wanted))
@@ -1078,6 +1174,9 @@ def _main() -> int:
     import argparse
     from tools.db import get_db, init_db
     from tools.profile_manager import load_profile, save_profile
+    if len(sys.argv) > 1 and sys.argv[1] in ("resolve", "auto"):
+        from tools import auto_answer
+        return auto_answer.main(sys.argv[1:])
     parser = argparse.ArgumentParser(description="Manage the answer bank")
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("show")
@@ -1087,6 +1186,8 @@ def _main() -> int:
     suggest = sub.add_parser("suggest", help="Generate candidate answers for gaps using the profile (requires LLM)")
     suggest.add_argument("--limit", type=int, default=5, help="How many gaps to suggest for (highest frequency first)")
     suggest.add_argument("--question", default=None, help="Suggest for this specific question instead of the top gaps")
+    sub.add_parser("resolve", help="Answer every open gap from the profile facts with the model (starts the local one if needed)")
+    sub.add_parser("auto", help="List what was answered automatically, with the facts each answer cites")
     add = sub.add_parser("add")
     add.add_argument("--topics", required=True, help="Comma-separated, e.g. conflict,teamwork_mentoring")
     add.add_argument("--text", required=True, help="Your own words, first person, English")

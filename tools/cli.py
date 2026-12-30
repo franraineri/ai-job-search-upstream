@@ -22,6 +22,7 @@ COMMANDS: Dict[str, Tuple[str, List[str], str]] = {
     "rank": ("tools.ranker", [], "Score new jobs."),
     "tailor": ("tools.tailor", [], "Build the CV and cover letter for one job."),
     "review": ("tools.cv_review", [], "Review a tailored CV against its posting: coverage, gaps, questions."),
+    "photo": ("tools.photo", [], "Your profile photo: import it once, it goes on the CV and into forms that ask for one."),
     "certs": ("tools.certificates", [], "One PDF with every certificate in documents/diplomas."),
     "fill": ("tools.browser_apply", [], "Pre-fill one application form."),
     "probe": ("tools.form_probe", [], "Read-only probe of a live application form."),

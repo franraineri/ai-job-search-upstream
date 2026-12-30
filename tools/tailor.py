@@ -329,12 +329,13 @@ def build_cv(
     )
 
 
-def render_cv(cv: TailoredCV, font_pt: float = 10.0, margin_cm: float = 1.8) -> str:
+def render_cv(cv: TailoredCV, font_pt: float = 10.0, margin_cm: float = 1.8, photo: str = "") -> str:
     out = [page_setup(font_pt, margin_cm, f"{cv.name} - CV", cv.name)]
     out.append(
-        "#cv_header(name: {n}, title: {t}, email: {e}, phone: {p}, location: {l}, linkedin: {li}, github: {g})\n".format(
+        "#cv_header(name: {n}, title: {t}, email: {e}, phone: {p}, location: {l}, linkedin: {li}, github: {g}{ph})\n".format(
             n=typst_str(cv.name), t=typst_str(cv.title), e=typst_str(cv.email), p=typst_str(cv.phone),
             l=typst_str(cv.location), li=typst_str(cv.linkedin), g=typst_str(cv.github),
+            ph=f", photo: {typst_str(photo)}" if photo else "",
         )
     )
     out.append('#cv_section("Professional Summary")')
@@ -442,7 +443,7 @@ def compile_typst(source: Path, output: Path) -> None:
 
 
 def compile_cv_to_fit(
-    profile: MasterProfile, matched_skills: Sequence[str], source: Path, output: Path, job_title: str = ""
+    profile: MasterProfile, matched_skills: Sequence[str], source: Path, output: Path, job_title: str = "", photo: str = ""
 ) -> TailoredCV:
     """Try the layout ladder and keep the first setting with at most MAX_CV_PAGES and no layout problems."""
     import contextlib
@@ -456,7 +457,7 @@ def compile_cv_to_fit(
     for setting in FIT_LADDER:
         font_pt, margin_cm, max_projects = setting
         cv = build_cv(profile, matched_skills, max_projects=max_projects, job_title=job_title)
-        source.write_text(render_cv(cv, font_pt, margin_cm), encoding="utf-8")
+        source.write_text(render_cv(cv, font_pt, margin_cm, photo), encoding="utf-8")
         compile_typst(source, output)
         if extract_text_layer(output)[1] > MAX_CV_PAGES:
             continue
@@ -470,7 +471,7 @@ def compile_cv_to_fit(
         best = (0, FIT_LADDER[-1])
     font_pt, margin_cm, max_projects = best[1]
     cv = build_cv(profile, matched_skills, max_projects=max_projects, job_title=job_title)
-    source.write_text(render_cv(cv, font_pt, margin_cm), encoding="utf-8")
+    source.write_text(render_cv(cv, font_pt, margin_cm, photo), encoding="utf-8")
     compile_typst(source, output)
     return cv
 
@@ -589,6 +590,10 @@ def tailor_job(
     folder.mkdir(parents=True, exist_ok=True)
     for lib in ("cv_lib.typ",):
         shutil.copy(TEMPLATES_DIR / lib, folder / lib)
+    from tools.photo import cv_photo
+    photo_source = cv_photo(location=job["location"] or "")
+    if photo_source:
+        shutil.copy(photo_source, folder / "photo.jpg")
     cv_typ, letter_typ = folder / "cv.typ", folder / "cover_letter.typ"
     paragraphs = build_cover_letter(profile, company, job["title"], cv.matched, missing, cv, remote=bool(job["is_remote"]), posting=posting)
     company_line = company_paragraph(conn, profile, job_id, company, job["title"], posting, folder)
@@ -597,7 +602,7 @@ def tailor_job(
     paragraphs = fit_letter_length(paragraphs)
     letter_typ.write_text(render_letter(profile, paragraphs), encoding="utf-8")
     cv_pdf, letter_pdf = folder / "cv.pdf", folder / "cover_letter.pdf"
-    cv = compile_cv_to_fit(profile, matched_in, cv_typ, cv_pdf, job_title=job["title"])
+    cv = compile_cv_to_fit(profile, matched_in, cv_typ, cv_pdf, job_title=job["title"], photo="photo.jpg" if photo_source else "")
     compile_typst(letter_typ, letter_pdf)
     ats_ok, layout_ok, messages = verify_documents(cv_pdf, letter_pdf, profile)
     owner = slugify(profile.identity.name).replace("-", "_").title()

@@ -67,7 +67,7 @@ job_boards:
   # Quantum only: quantum_rss (quantum.jobs), quantum_pages (quantumjobslist, Intern Insider), ibm, amazon, google (their
   # careers search, `<name>_queries`), inspire (INSPIRE-HEP physics positions incl. PhD/master/undergraduate ranks).
   sources: [remoteok, remotive, himalayas, weworkremotely, hackernews, qubitsok, jobicy, arbeitnow, workingnomads, getonbrd,
-            4dayweek, landingjobs, rss, adzuna, jooble, quantum_rss, quantum_pages, ibm, amazon, google, inspire]
+            4dayweek, landingjobs, rss, adzuna, jooble, quantum_rss, quantum_pages, ibm, amazon, google, inspire, workable_search, wordpress_jobs, positions_api]
   qubitsok_max_pages: 120   # job pages fetched per run (remote or hybrid engineering roles, never 'PhD required')
   require_keywords: ["quantum", "qiskit", "qubit"]
   title_keywords: ["software engineer", "software developer", "python", "backend", "back-end", "sdk", "compiler"]
@@ -98,6 +98,26 @@ job_boards:
   adzuna_countries: [gb, us, de, nl, es, au]  # queries default to himalayas_queries; set adzuna_queries to override
   adzuna_max_days_old: 14
   jooble_location: remote   # queries default to himalayas_queries; set jooble_queries to override
+  # Site sources (tools/ingest_sites.py). Their roles are not quantum, so `source_filters` swaps the keyword lists for them only.
+  # workable_search: jobs.workable.com, every query in every location (set workable_locations in config/local/portals.yaml).
+  workable_queries: ["software engineer", "developer", "backend", "frontend", "full stack", "qa engineer", "devops"]
+  workable_locations: []
+  workable_pages: 3
+  workable_delay_seconds: 3   # jobs.workable.com answers 429 to faster callers
+  # wordpress_jobs: any WordPress site with a jobs REST route. Entry: {name, url, type, pages, categories, company, company_regex, remote}
+  wordpress_sites: []
+  # positions_api: careers sites serving /api/positions as JSON. Entry: {name, url, company, queries, pages, page_size, jobs_path}
+  positions_sites: []
+  source_filters:
+    workable_search: &it_roles
+      exclude_keywords: ["business developer", "business development", "sales", "account executive", "account manager", "recruiter",
+                         "marketing", "customer success", "talent acquisition", "payroll", "accountant", "social media"]
+      require_keywords: []
+      title_keywords: ["software", "developer", "desarrollador", "engineer", "ingenier", "programador", "qa", "quality assurance",
+                       "devops", "backend", "back-end", "frontend", "front-end", "full stack", "fullstack", "full-stack", "python",
+                       "java", "angular", "react", ".net", "sre", "cloud", "data engineer", "analista de sistemas"]
+    wordpress_jobs: *it_roles
+    positions_api: *it_roles
 
 # Niche portals and community boards for specialized crawlers (Crawl4AI)
 # parser: unitary_fund | generic_page (stores the whole page as ONE posting; only for single-job URLs)

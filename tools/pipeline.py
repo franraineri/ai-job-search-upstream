@@ -551,6 +551,9 @@ def prepare_applications(
             form: Optional[Dict[str, Any]] = None
             if check_forms and ready and bool(url) and host_allowed(url):  # resolved below from AI_JOB_SEARCH_FORM_CHECK when None
                 form = _check_form_safely(conn, res["job_id"], res["company"], profile_path, form_check, reports_dir)
+                if form and form.get("closed"):
+                    res["status"], ready = "CLOSED", False
+                    res.setdefault("messages", []).append("the posting is closed on its ATS: marked CLOSED, nothing to send")
                 if form and form.get("missing_required"):
                     res.setdefault("messages", []).append(f"form: {len(form['missing_required'])} required question(s) with no answer yet: "
                                                           + "; ".join(m[:60] for m in form["missing_required"][:5])
@@ -583,6 +586,12 @@ def _check_form_safely(conn: Any, job_id: int, company: str, profile_path: Optio
         from tools.profile_manager import DEFAULT_PROFILE_FILE, load_profile
         return check_job(conn, job_id, load_profile(profile_path or DEFAULT_PROFILE_FILE))
     except Exception as exc:
+        from tools.form_schema import PostingClosed, close_posting
+        if isinstance(exc, PostingClosed):
+            close_posting(conn, job_id, f"the ATS no longer has this posting ({exc})")
+            conn.commit()
+            logger.info(f"Job {job_id} ({company}) is closed on its ATS: marked CLOSED")
+            return {"closed": True, "missing_required": [], "ineligible": ""}
         from tools.failures import record
         logger.warning(f"Form of job {job_id} not read before opening it: {type(exc).__name__}: {str(exc)[:120]}")
         try:
@@ -633,6 +642,31 @@ def render_prepare_summary(outcome: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+REQUIRED_LEFT = re.compile(r"required fields nobody filled: (.*?)(?:;\s*the prepared document|$)", re.S)
+
+
+def reopen_answerable(db_path: Optional[Path] = None) -> List[int]:
+    """Applications queued only because a required question had no answer (nothing was sent) go back to READY_TO_APPLY once
+    every one of those questions has an answer now (a stance, an approved entry, or a learned answer)."""
+    from tools import auto_answer
+    from tools.answer_bank import gap_covered
+    from tools.db import reopen_application
+    from tools.profile_manager import load_profile
+    profile = load_profile()
+    out: List[int] = []
+    with get_db(db_path) as conn:
+        rows = conn.execute("SELECT job_id, notes FROM applications WHERE stage = 'NEEDS_HUMAN' AND applied_at IS NULL "
+                            "AND notes LIKE '%required fields nobody filled%' AND notes NOT LIKE '%CAPTCHA%' AND notes NOT LIKE '%HOLD%'").fetchall()
+        for row in rows:
+            found = REQUIRED_LEFT.search(row["notes"] or "")
+            questions = [q.strip() for q in (found.group(1) if found else "").split(";") if q.strip()]
+            if questions and all(gap_covered(profile, q) and not auto_answer.found_unknown(q) for q in questions):
+                reopen_application(conn, row["job_id"], notes="its missing answers are known now")
+                out.append(row["job_id"])
+        conn.commit()
+    return out
+
+
 def apply_ready(
     job_ids: Optional[List[int]] = None,
     limit: Optional[int] = None,
@@ -651,6 +685,11 @@ def apply_ready(
     import io
     from tools import browser_apply
 
+    if not check_only:
+        reopened = reopen_answerable(db_path)
+        if reopened:
+            safe_print(f"  Back in the batch: {len(reopened)} queued application(s) whose missing answers are now known: "
+                       + ", ".join(f"#{j}" for j in reopened))
     with get_db(db_path) as conn:
         rows = conn.execute(
             "SELECT j.id, c.name AS company, j.title, e.overall_score AS score FROM jobs j JOIN companies c ON c.id = j.company_id "

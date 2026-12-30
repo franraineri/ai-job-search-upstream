@@ -22,7 +22,7 @@ from tools.config_loader import load_layered
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
-from tools.paths import PRICING_FILE
+from tools.paths import LOCAL_LLM_SCRIPT, PRICING_FILE
 from tools.settings import settings
 PRICING_PATH = PRICING_FILE
 ESTIMATED_PROMPT_TOKENS = 1800
@@ -122,6 +122,8 @@ def make_client(api_key: Optional[str] = None) -> Any:
     import instructor
     from openai import OpenAI
 
+    if not api_key:
+        use_local_llm()
     timeout = settings().llm_timeout  # a hung local model must not freeze a form
     client = OpenAI(api_key=api_key or os.environ.get("OPENAI_API_KEY"), timeout=timeout, max_retries=1)
     # A local server (Ollama) answers structured calls more reliably as plain JSON than as a tool call: with a long prompt the
@@ -130,8 +132,46 @@ def make_client(api_key: Optional[str] = None) -> Any:
     return instructor.from_openai(client, mode=instructor.Mode.JSON) if local else instructor.from_openai(client)
 
 
+LOCAL_LLM_URL = "http://127.0.0.1:11434"
+LOCAL_LLM_VARIANT = "qwen2.5:7b-instruct-8k"
+
+
+def local_llm_running() -> bool:
+    from urllib.request import urlopen
+    try:
+        with urlopen(f"{LOCAL_LLM_URL}/api/version", timeout=2) as reply:  # localhost: outside the HTTP gateway on purpose
+            return reply.status == 200
+    except Exception:
+        return False
+
+
+def use_local_llm() -> bool:
+    """With no OPENAI_API_KEY, point this process at the local Ollama server when it is running (what `local_llm.sh env`
+    exports), so every tool reaches it without the shell having to export anything."""
+    if os.environ.get("OPENAI_API_KEY") or settings().local_llm == "off" or not local_llm_running():
+        return bool(os.environ.get("OPENAI_API_KEY"))
+    os.environ.setdefault("OPENAI_BASE_URL", f"{LOCAL_LLM_URL}/v1")
+    os.environ["OPENAI_API_KEY"] = "ollama"
+    os.environ.setdefault("AI_JOB_SEARCH_MODEL", LOCAL_LLM_VARIANT)
+    return True
+
+
+def ensure_local_llm() -> bool:
+    """A model is reachable: a configured key, the local server already up, or the sandboxed one started now."""
+    import subprocess
+    if use_local_llm():
+        return True
+    if settings().local_llm == "off":
+        return False
+    try:
+        subprocess.run([str(LOCAL_LLM_SCRIPT), "start"], capture_output=True, text=True, timeout=120, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return use_local_llm()
+
+
 def llm_configured() -> bool:
-    return bool(os.environ.get("OPENAI_API_KEY"))
+    return use_local_llm()
 
 
 class LLMGateway:
@@ -149,6 +189,8 @@ class LLMGateway:
     ) -> None:
         self.conn = conn
         self._client = client
+        if client is None and model is None:
+            use_local_llm()
         self.model = model or settings().model
         self.pricing = load_pricing() if pricing is None else pricing
         self.budget = budget or Budget()

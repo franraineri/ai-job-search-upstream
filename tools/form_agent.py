@@ -96,7 +96,8 @@ def should_run(agent_mode: str, recognised: bool, required_left: Sequence[str], 
     if agent_mode == "always":
         return bool(left) or not recognised
     if agent_mode == "unrecognised":
-        return not recognised or bool(required_left)
+        from tools.auto_answer import enabled as auto_answer_on
+        return not recognised or (bool(required_left) and not auto_answer_on())  # auto_answer already tried those questions
     return False
 
 
@@ -191,23 +192,25 @@ def _fact_strings(value: Any) -> List[str]:
     return [str(value)] if value not in (None, "", False) else []
 
 
-def grounded(value: str, facts: Dict[str, Any]) -> bool:
-    """True when a proposed value is backed by a fact: it appears in one, or matches one closely (an option such as
-    "Master's Degree" for the fact "Master's"). Long free text is never counted as grounded: a person reviews it."""
+def grounded(value: str, facts: Dict[str, Any], options: Sequence[str] = ()) -> bool:
+    """True when a proposed value is backed by a fact: it appears in one as a whole word or phrase, or matches one closely
+    (an option such as "Master's Degree" for the fact "Master's"). A value under four characters ("Yes", "10") must equal a fact
+    or one of the field's options exactly, so a made-up short answer cannot pass. Long free text is never grounded: a person reviews it."""
     from rapidfuzz import fuzz
     text = (value or "").strip()
     if not text or len(text) > 120:
         return False
     folded = text.casefold()
     pieces = [p.casefold() for p in _fact_strings(facts)]
-    if any(folded in p or (len(p) >= 2 and p in folded and len(p) * 2 >= len(folded)) for p in pieces):
+    if len(folded) < 4:
+        return folded in pieces or folded in {o.casefold() for o in options}
+    whole = re.compile(rf"(?<!\w){re.escape(folded)}(?!\w)")
+    if any(whole.search(p) or (len(p) >= 4 and p in folded and len(p) * 2 >= len(folded)) for p in pieces):
         return True
     return any(fuzz.token_set_ratio(folded, p) >= GROUNDED_SCORE for p in pieces if len(p) <= 200)
-
-
 def mark_grounded(fills: List[Dict[str, Any]], facts: Dict[str, Any]) -> List[Dict[str, Any]]:
     for f in fills:
-        f["grounded"] = grounded(f.get("label_value") or f.get("value", ""), facts)
+        f["grounded"] = grounded(f.get("label_value") or f.get("value", ""), facts, f.get("options") or ())
     return fills
 
 

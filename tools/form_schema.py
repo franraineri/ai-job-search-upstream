@@ -300,7 +300,7 @@ def parse_workable(sections: List[Dict[str, Any]]) -> List[Field]:
             if kind == "group" or (kind == "boolean" and spec.get("omit")):
                 continue  # education/experience lists are optional sub-forms; an omitted boolean is the privacy notice link
             tag, html_type = WORKABLE_TYPES.get(kind, ("input", "text"))
-            options = [str(o.get("name") or o.get("label") or o.get("body") or "") for o in spec.get("choices") or spec.get("options") or []]
+            options = [str(o.get("value") or o.get("label") or o.get("body") or o.get("name") or "") for o in spec.get("choices") or spec.get("options") or []]
             label = spec.get("label") or spec.get("id", "")
             if html_type in ("checkbox", "radio") and options:
                 for option in options:

@@ -309,7 +309,7 @@ def render_preflight(result: Dict[str, Any]) -> str:
     elif model:
         lines.append(f"    model review failed: {model['error']}")
     else:
-        lines.append("    model review skipped (no model configured)")
+        lines.append(f"    model review skipped ({result.get('model_skipped') or 'no model configured'})")
     return "\n".join(lines)
 
 
@@ -347,6 +347,9 @@ def review_application(
     gateway = LLMGateway(conn, use_cache=True) if use_model and llm_configured() else None
     job = load_job(conn, job_id)
     result = run_preflight(job, profile, cv_text(cv_path), letter_text(folder), gateway, fills, left, folder, all_company_names(conn), answers)
+    if gateway is None:
+        result["model_skipped"] = ("not needed: no text in this form was written by a model" if not use_model
+                                   else "no model configured")
     save_preflight(folder, result)
     return result
 
