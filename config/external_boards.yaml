@@ -1,0 +1,5 @@
+# Defaults for tools/external_boards. Override in config/local/external_boards.yaml.
+# The pay target is not set here: it is preferences.salary_floor_usd / salary_floor_period in the profile.
+sources: [paste]
+hours_per_day: 0   # required: set your own in config/local/external_boards.yaml or pass --hours-per-day
+days_per_week: 5

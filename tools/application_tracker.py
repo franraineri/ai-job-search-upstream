@@ -16,7 +16,7 @@ import re
 import sys
 from datetime import date, datetime
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Sequence, Dict, List, Optional
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
@@ -175,26 +175,30 @@ def write_csv(rows: List[Dict[str, str]], out: Path) -> None:
             writer.writerow({k: csv_safe(v) for k, v in row.items()})
 
 
-def send_csv(path: Path, to: str, summary: str) -> None:
-    """Email the CSV through Gmail SMTP with the same app password used for reading."""
+def send_mail(to: str, subject: str, body: str, attachments: Sequence[Path] = ()) -> None:
+    """Send one email through Gmail SMTP with the app password the reply sync already uses."""
     import os
     import smtplib
     from email.message import EmailMessage
-
     from tools.gmail_inbox import load_env
-
     load_env()
     user, password = os.environ.get("GMAIL_USER", ""), os.environ.get("GMAIL_APP_PASSWORD", "").replace(" ", "")
     if not user or not password:
         raise SystemExit("Faltan GMAIL_USER y GMAIL_APP_PASSWORD.")
     message = EmailMessage()
     message["From"], message["To"] = user, to
-    message["Subject"] = f"Tracking de postulaciones {date.today().isoformat()}"
-    message.set_content(summary)
-    message.add_attachment(path.read_bytes(), maintype="text", subtype="csv", filename=path.name)
+    message["Subject"] = subject
+    message.set_content(body)
+    for path in attachments:
+        message.add_attachment(path.read_bytes(), maintype="text", subtype="csv", filename=path.name)
     with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=60) as smtp:
         smtp.login(user, password)
         smtp.send_message(message)
+
+
+def send_csv(path: Path, to: str, summary: str) -> None:
+    """Email the CSV through Gmail SMTP with the same app password used for reading."""
+    send_mail(to, f"Tracking de postulaciones {date.today().isoformat()}", summary, [path])
 
 
 def main(argv: Optional[List[str]] = None) -> int:

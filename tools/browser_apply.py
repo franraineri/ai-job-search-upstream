@@ -104,6 +104,12 @@ LABEL_NOISE = re.compile(
     r"\*|\(\s*(?:required|optional|obligatori[oa]|opcional|requerid[oa]|obrigat[oó]rio)\s*\)|\bfield-\d+(?:-[a-z]+)?\b|"
     r"\b[a-z]{2}_\d{3,}\b|\burls?\[[^\]]*\]", re.IGNORECASE
 )
+RANDOM_ID = re.compile(r"\b(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]{12,}\b|\b[A-Z]{2}_\d{3,}\b")
+
+
+def option_text(label: str) -> str:
+    """An option as a person reads it: "NO QA_12811825 Vxvs99piz0O4vkqH" -> "NO" (Workable and Ashby append field ids)."""
+    return " ".join(RANDOM_ID.sub(" ", label or "").split()) or (label or "")
 def normalize_label(descriptor: str) -> str:
     """A field label without accents, form noise (ids, asterisks, "(Optional)") or repeated spaces."""
     text = "".join(c for c in unicodedata.normalize("NFKD", descriptor or "") if not unicodedata.combining(c))
@@ -624,6 +630,7 @@ def _token_hit(token: str, option_tokens: List[str]) -> bool:
 
 def pick_option(options: Sequence[str], key: str, value: str) -> Optional[int]:
     """Index of the option that is clearly the wanted one, or None. Never guesses between loose matches."""
+    options = [option_text(o) for o in options]
     folded = [_fold(o) for o in options]
     if key == "location":
         parts = [_fold(x) for x in value.split(",") if x.strip()]
@@ -651,6 +658,9 @@ def pick_option(options: Sequence[str], key: str, value: str) -> Optional[int]:
         hits = [i for i, opt in enumerate(folded) if opt and re.search(rf"(?<![a-z0-9]){re.escape(cand)}(?![a-z0-9])", opt)]
         if hits:
             return min(hits, key=lambda i: len(folded[i]))
+    leading = [i for i, opt in enumerate(folded) if opt and " " not in opt and wanted and wanted[0].split(" ")[:1] == [opt]]
+    if len(leading) == 1:  # "B2" among B2 / C1 / C2 for the stance "B2 (Upper-intermediate)"
+        return leading[0]
     if key in ("school", "discipline"):
         tokens = [t for t in _fold(value).split() if t not in FILLER_WORDS and len(t) > 2]
         need = len(tokens) if key == "school" else max(2, -(-len(tokens) * 6 // 10))
@@ -1001,7 +1011,7 @@ CHOOSER_BUTTONS_JS = r"""() => {
 }"""
 
 
-def _upload_by_chooser(page: Any, files: Dict[str, Optional[str]]) -> List[str]:
+def _upload_by_chooser(page: Any, files: Dict[str, Optional[str]], failed: Optional[List[str]] = None) -> List[str]:
     """Upload boxes with no file input until clicked (HiBob "Add file"): click the button, hand the chooser the file.
 
     Only buttons labelled add/upload/attach/choose file inside a Resume, CV or Cover letter block are clicked.
@@ -1026,13 +1036,34 @@ def _upload_by_chooser(page: Any, files: Dict[str, Optional[str]]) -> List[str]:
                 if "Timeout" not in str(exc):
                     raise
                 # HiBob opens an "Add document" dialog holding the file input; it keeps the file once "Done" is clicked
-                page.set_input_files(f"{UPLOAD_DIALOG} input[type=file] >> nth=0", path)
+                dialog_input = f"{UPLOAD_DIALOG} input[type=file]:not([webkitdirectory]) >> nth=0"  # Uppy adds a folder input too
+                page.wait_for_selector(dialog_input, state="attached", timeout=CHOOSER_WAIT_MS * 3)
+                page.set_input_files(dialog_input, path)
                 page.wait_for_timeout(FILE_SETTLE_SECONDS * 300)
                 page.locator(f"{UPLOAD_DIALOG} button", has_text=re.compile(r"^\s*Done\s*$")).first.click()
             uploaded.append(button["kind"])
         except Exception as exc:
             logger.warning(f"Could not upload {button['kind']} through the file chooser: {str(exc).splitlines()[0][:120]}")
+            if failed is not None:
+                failed.append(button["kind"])  # the form wants this file and does not have it: never auto-submit
     return uploaded
+
+
+def _settle_after_upload(page: Any) -> None:
+    """Workable parses an uploaded CV and then rewrites the form (it cleared city, notice and salary typed before it finished);
+    wait for that round trip before typing."""
+    try:
+        page.wait_for_load_state("networkidle", timeout=UPLOAD_SETTLE_MS)
+    except Exception:
+        pass
+    try:
+        page.wait_for_timeout(1000)
+    except Exception:
+        pass
+
+
+UPLOAD_SETTLE_MS = 10000
+REFILL_PASSES = 3
 
 
 def apply_fills(page: Any, fills: List[Dict[str, Any]], budget_seconds: float = FILL_BUDGET_SECONDS) -> int:
@@ -1045,8 +1076,13 @@ def apply_fills(page: Any, fills: List[Dict[str, Any]], budget_seconds: float = 
         pass
     done = 0
     # Files first: on Greenhouse, typing the first name lets the browser autofill attach an old stored résumé to an empty upload box.
-    for fill in [f for f in fills if f["kind"] == "file"] + [f for f in fills if f["kind"] != "file"]:
+    uploads = [f for f in fills if f["kind"] == "file"]
+    settled = not uploads
+    for fill in uploads + [f for f in fills if f["kind"] != "file"]:
         selector = f'[data-aja-idx="{fill["index"]}"]'
+        if not settled and fill["kind"] != "file":
+            settled = True
+            _settle_after_upload(page)
         fill["done"] = False
         if time.monotonic() > deadline:
             fill["error"] = "stuck: the fill phase ran out of time"
@@ -1155,6 +1191,53 @@ def verify_commits(page: Any, fills: List[Dict[str, Any]]) -> List[str]:
 
 
 CALLING_CODE_ONLY = re.compile(r"\+\d{1,4}")
+RESTORABLE_TYPES = {"text", "textarea", "number", "email", "tel", "url", "search", ""}
+
+
+BARE_ANSWER = re.compile(r"^\W*(?:yes|no|s[ií]|n/?a|none|ok)\W*$", re.I)
+
+
+def _drop_bare_answers_to_stories(fields: Sequence[Dict[str, Any]], fills: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[str]]:
+    """A "Yes" typed into "Could you describe a time when...?" answers nothing: such fills are dropped and the question is left."""
+    by_index = {f["index"]: f for f in fields}
+    kept, dropped = [], []
+    for fill in fills:
+        target = by_index.get(fill["index"], {})
+        if fill["kind"] == "text" and target.get("tag") == "textarea" and BARE_ANSWER.match(str(fill.get("value") or "")):
+            dropped.append(field_label(target) or fill.get("label") or "")
+            continue
+        kept.append(fill)
+    return kept, dropped
+
+
+def _forget_restored_values(fields: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Values already on a text field when the page opens came from an earlier attempt (Workable keeps a draft in the browser),
+    not from this run: an old bug's "Yes" in a story field or "26008" in a salary field was sent that way. They are treated as
+    empty, so each is answered again now or reported as missing. Returns the fields that held one."""
+    out = []
+    for f in fields:
+        kind = f.get("type") or ("textarea" if f.get("tag") == "textarea" else "")
+        if f.get("tag") in ("input", "textarea") and kind in RESTORABLE_TYPES and str(f.get("value") or "").strip() and f.get("role") != "combobox":
+            f["restored"] = f["value"]
+            f["value"] = ""
+            out.append(f)
+    return out
+
+
+def _clear_unfilled(page: Any, restored: Sequence[Dict[str, Any]], fills: Sequence[Dict[str, Any]], fields: Sequence[Dict[str, Any]] = ()) -> None:
+    """An old value this run did not replace is emptied on the page, so it can never be sent. The hidden input behind a dropdown
+    (Workable: name X, shown as input_X_input) is left alone: picking the option sets it."""
+    done = {f["index"] for f in fills if f.get("done")}
+    shells = {m.group(1) for f in fields for m in [re.fullmatch(r"input_(.+)_input", f.get("id") or "")] if m}
+    for f in restored:
+        if f["index"] in done or (f.get("name") or "") in shells:
+            continue
+        try:
+            page.fill(f'[data-aja-idx="{f["index"]}"]', "")
+        except Exception:
+            pass
+
+
 def has_value(field: Dict[str, Any]) -> bool:
     """True when the form already carries a value. A phone widget that only shows its default country code ("+33") is empty."""
     value = str(field.get("value") or "").strip()
@@ -1181,7 +1264,8 @@ def required_missing(fields: Sequence[Dict[str, Any]], fills: Sequence[Dict[str,
     """Labels of required fields that nothing filled. Consent checkboxes count: only a person can tick them."""
     done = {f["index"] for f in fills if f.get("done")}
     answered_groups = {f.get("name") for f in fields if (f.get("index") in done or f.get("value")) and f.get("type") == "radio" and f.get("name")}
-    ticked_groups = {f.get("group") for f in fields if f.get("index") in done and f.get("type") == "checkbox" and f.get("group")}
+    ticked_groups = {f.get("group") or f.get("name") for f in fields if f.get("index") in done and f.get("type") == "checkbox"
+                     and (f.get("group") or f.get("name"))}
     done_text = " ".join(f.get("descriptor") or "" for f in fields if f.get("index") in done)
     missing: List[str] = []
     for f in fields:
@@ -1189,7 +1273,7 @@ def required_missing(fields: Sequence[Dict[str, Any]], fills: Sequence[Dict[str,
             continue
         if f.get("type") == "radio" and f.get("name") in answered_groups:
             continue
-        if f.get("type") == "checkbox" and f.get("group") in ticked_groups:
+        if f.get("type") == "checkbox" and (f.get("group") or f.get("name")) in ticked_groups:
             continue  # one box of a pick-any group is enough
         own = (f.get("descriptor") or "").strip()
         if f.get("name") and own == f["name"] and re.search(rf"input_{re.escape(own)}_input", done_text):
@@ -1206,14 +1290,62 @@ RESIDENCE_LOCK = re.compile(
     r"|(?:seeking|looking for|hiring) candidates (?:who are )?(?:based|located|living) in", re.I)
 
 
-def form_ineligible(fields: Sequence[Dict[str, Any]], missing: Sequence[str], profile: Any) -> Optional[str]:
-    """The required question that no truthful answer can satisfy (US-state residence, US citizenship), if any."""
+OFFICE_Q = re.compile(r"in[- ]office|on[- ]?site|\bonsite\b|\bhybrid\b|\bwork from\b|\bcommut|\bin[- ]person\b|"
+                      r"days? (?:a|per) week (?:in|at)|\bwhich location are you applying|\boffice location\b|\bcurrent location\b|"
+                      r"\bwhere (?:are you|do you) (?:currently )?(?:based|located|live)", re.I)
+
+
+def places_allowed(profile: Any) -> set:
+    """Countries the candidate can work in on site: where he lives, plus the regions he accepts on-site roles in."""
+    from tools.preferences import expand_regions
+    prefs = profile.preferences
+    home = (prefs.work_authorization.current_country or "").upper()
+    flex = getattr(prefs, "location_flex", None)
+    extra = list(getattr(flex, "accept_onsite_in", []) or []) if flex is not None and getattr(flex, "enabled", False) else []
+    return {home} | expand_regions(extra) if home else expand_regions(extra)
+
+
+def office_lock(field: Dict[str, Any], job_location: str, allowed: set) -> bool:
+    """A required office or location question that only a person living elsewhere could answer truthfully: a hybrid/on-site
+    question for a job located outside `allowed`, or a location list whose every place is outside `allowed`."""
+    from tools.preferences import regions_in
+    text = f"{field.get('group') or ''} {field.get('descriptor') or ''}"
+    if not OFFICE_Q.search(text) or not allowed:
+        return False
+    options = [o for o in field.get("options") or [] if str(o).strip() and not re.match(r"^\s*(?:select|seleccione|choose)", str(o), re.I)]
+    placed = [regions_in(str(o)) for o in options]
+    placed = [p for p in placed if p]
+    if len(placed) >= 2:
+        return not any(p & allowed for p in placed)
+    where = regions_in(text) or regions_in(job_location or "")
+    return bool(where) and not (where & allowed)
+
+
+def form_ineligible(fields: Sequence[Dict[str, Any]], missing: Sequence[str], profile: Any, job_location: str = "") -> Optional[str]:
+    """The required question that no truthful answer can satisfy (US-state residence, US citizenship, office attendance or a
+    location list outside the places the candidate can work from), if any."""
     location = (profile.identity.location or "").casefold()
-    if any(place in location for place in ("united states", "usa", "canada")) or "US" in [c.upper() for c in profile.preferences.work_authorization.citizenships]:
-        return None
+    us_based = any(place in location for place in ("united states", "usa", "canada")) or "US" in [c.upper() for c in profile.preferences.work_authorization.citizenships]
+    allowed = places_allowed(profile)
+    groups: Dict[str, Dict[str, Any]] = {}
+    for f in fields:  # a location asked as a set of boxes or radios: the group is the question, the boxes its options
+        key = (f.get("group") or f.get("name") or "") if f.get("type") in ("checkbox", "radio") else ""
+        if key:
+            entry = groups.setdefault(key, {"descriptor": f.get("group") or key, "type": "select-one", "options": [], "members": []})
+            entry["options"].append(f.get("descriptor") or "")
+            entry["members"].append(short_label(f.get("descriptor") or ""))
+    for entry in groups.values():
+        if any(m in missing for m in entry["members"]) or short_label(entry["descriptor"]) in missing:
+            if office_lock(entry, job_location, allowed):
+                return short_label(entry["descriptor"], limit=160)
     for f in fields:
-        if short_label(f.get("descriptor") or "") in missing and RESIDENCE_LOCK.search(f.get("descriptor") or ""):
+        label = short_label((f.get("type") == "radio" and f.get("group")) or f.get("descriptor") or "")
+        if label not in missing and short_label(f.get("descriptor") or "") not in missing:
+            continue
+        if not us_based and RESIDENCE_LOCK.search(f.get("descriptor") or ""):
             return short_label(f["descriptor"], limit=160)
+        if office_lock(f, job_location, allowed):
+            return short_label(label, limit=160)
     return None
 
 
@@ -1384,6 +1516,33 @@ def submission_outcome(page: Any) -> str:
     return "rejected" if REJECTED.search(text) else "unknown"
 
 
+def _enter_mailed_code(conn: Any, page: Any, app: Any, job_id: int, clicked_at: Any, watcher: Any) -> str:
+    """After Submit, a page that asks for a code the ATS emailed: read it from Gmail (tools/verification_code.py), type it and
+    submit again. Returns the new outcome, 'unknown' when no code is asked, or 'waiting_for_code' when it is queued for you."""
+    from tools.verification_code import code_field_selector, fetch_code
+    selector = code_field_selector(page)
+    if not selector:
+        return "unknown"
+    logger.info(f"Job {job_id}: the form asks for a code sent by email; reading your Gmail for it")
+    code = fetch_code(app["company_name"], clicked_at)
+    if not code:
+        mark_needs_human(conn, job_id, "Verification code: the form waits for the code the ATS emailed you. Enter it in the open tab "
+                                       "and click Submit (no single code was found in Gmail)")
+        conn.commit()
+        notify(f"{app['company_name']}: code needed", "The application form waits for the code sent to your email.")
+        return "waiting_for_code"
+    _fill_text(page, selector, code)
+    logger.info(f"Job {job_id}: entered the code from your mail; submitting again")
+    _click_submit(page)
+    outcome = "unknown"
+    for _ in range(40):
+        page.wait_for_timeout(1500)
+        outcome = submission_outcome(page)
+        if outcome != "unknown":
+            break
+    return outcome
+
+
 def human_checkpoint(
     summary: str,
     input_fn: Callable[[str], str] = input,
@@ -1476,10 +1635,22 @@ def _traced(context: Any, trace_path: Optional[Path]) -> Iterator[None]:
                 logger.warning(f"Could not save the Playwright trace: {exc}")
 
 
+def _running_dedicated_chrome() -> Optional[str]:
+    """The dedicated Chrome's CDP address when it is already running: launching a second one on the same profile fails."""
+    from urllib.request import urlopen
+    from tools.cdp import DEFAULT_CDP_URL
+    try:
+        with urlopen(f"{DEFAULT_CDP_URL}/json/version", timeout=2) as reply:  # localhost: outside the HTTP gateway on purpose
+            return DEFAULT_CDP_URL if reply.status == 200 else None
+    except Exception:
+        return None
+
+
 @contextmanager
 def open_browser_page(url: str, cdp_url: Optional[str] = None, trace_path: Optional[Path] = None) -> Iterator[Any]:
     """Yield a Playwright page in a headed, dedicated Chrome profile (never the daily profile)."""
     from playwright.sync_api import sync_playwright
+    cdp_url = cdp_url or _running_dedicated_chrome()
     with sync_playwright() as pw:
         if cdp_url:
             browser = _connect_cdp(pw, cdp_url)
@@ -1573,7 +1744,13 @@ def run_apply(
         with page_factory(target_url, cdp_url, **trace_kwargs) as page:
             page.wait_for_timeout(1500)
             if not host_allowed(getattr(page, "url", ""), extra_hosts):
-                logger.error(f"Blocked: the page ended up on {getattr(page, 'url', None)!r}, which is not an approved host. Nothing was filled.")
+                landed = getattr(page, "url", "") or ""
+                logger.error(f"Blocked: the page ended up on {landed!r}, which is not an approved host. Nothing was filled.")
+                if host_allowed(target_url, extra_hosts) and landed.startswith("https://"):
+                    host = (urlparse(landed).hostname or "").removeprefix("www.")
+                    mark_needs_human(conn, job_id, f"The approved ATS form redirects to the company's own site ({host}). Apply there by hand, "
+                                                   f"or approve the host by adding '{host}' to config/local/apply_hosts.yaml")
+                    conn.commit()
                 return "blocked"
             accept_cookies(page)  # after the host check: only ever on an approved ATS page
             fields = page.evaluate(COLLECT_FIELDS_JS)
@@ -1597,6 +1774,7 @@ def run_apply(
                                    + (f"; not shown on the page: {'; '.join(l[:40] for l in merged['not_on_page'][:4])}" if merged["not_on_page"] else ""))
             except Exception as exc:
                 logger.warning(f"Form schema not read ({type(exc).__name__}: {str(exc)[:120]}); using the page alone")
+            restored = _forget_restored_values(fields)
             from tools.answer_bank import form_language, load_company_answers, load_job_answers
             job_answers = load_job_answers(Path(app["cv_path"]).parent) + load_company_answers(Path(app["cv_path"]).parent)
             drafted_letter = any((a.note or "").startswith("motivation") for a in job_answers)  # the letter carries the model's paragraph
@@ -1605,29 +1783,37 @@ def run_apply(
             base_fills, _ = plan_fills(fields, answers, app["cv_path"], app["cover_letter_path"], job_answers)
             bank = _bank_answers(conn, job_id, profile, fields, [f["index"] for f in base_fills])
             fills, left = plan_fills(fields, answers, app["cv_path"], app["cover_letter_path"], [*job_answers, *bank["answers"]])
+            fills, dropped = _drop_bare_answers_to_stories(fields, fills)
+            left += dropped
             for index in bank["ticks"]:
                 fills.append({"index": index, "kind": "tick", "key": "tick", "label": field_label(next((f for f in fields if f["index"] == index), {})), "value": "checked"})
             left = [l for l in left if not any(field_label(next((f for f in fields if f["index"] == i), {})) == l for i in bank["ticks"])]
             filled = apply_fills(page, fills)
+            _clear_unfilled(page, restored, fills, fields)
+            chooser_failed: List[str] = []
             if not any(f["kind"] == "file" for f in fills):
-                by_chooser = _upload_by_chooser(page, {"resume_file": app["cv_path"], "cover_letter_file": app["cover_letter_path"]})
+                by_chooser = _upload_by_chooser(page, {"resume_file": app["cv_path"], "cover_letter_file": app["cover_letter_path"]},
+                                                failed=chooser_failed)
                 filled += len(by_chooser)
                 if by_chooser:
                     print(f"  Uploaded: {', '.join(by_chooser)} through the form's file chooser")
             filled += _fill_follow_ups(conn, job_id, profile, page, fields, fills, answers, app)
             lost = verify_commits(page, fills)
-            retry = [f for f in fills if f.get("error") == "not kept by the page" and f["kind"] in ("text", "select", "combo")]
-            if retry:
+            for attempt in range(REFILL_PASSES):
+                retry = [f for f in fills if f.get("error") == "not kept by the page" and f["kind"] in ("text", "select", "combo")]
+                if not retry:
+                    break
                 # Browser autofill can overwrite fields typed earlier (city, country) when a later one is focused, and Workable resets
                 # fields after it parses the uploaded CV; a second pass sticks. Single-value fields only: ticks and files could duplicate.
-                page.wait_for_timeout(1500)
+                _settle_after_upload(page)
+                page.wait_for_timeout(1500 * (attempt + 1))
                 for f in retry:
                     f.pop("error", None)
                 filled += apply_fills(page, retry) - len(retry)  # they were already counted once
                 still = verify_commits(page, retry)
                 lost = [l for l in lost if l in still or not any((f.get("label") or f["key"]) == l for f in retry)]
             stuck = [f.get("label") or f["key"] for f in fills if (f.get("error") or "").startswith("stuck")]
-            failed_uploads = [f["key"] for f in fills if f["kind"] == "file" and not f.get("done")]
+            failed_uploads = [f["key"] for f in fills if f["kind"] == "file" and not f.get("done")] + chooser_failed
             filled -= len(lost)
             left += [f.get("label") or f["key"] for f in fills if not f.get("done")]
             fills = [f for f in fills if f.get("done")]
@@ -1693,7 +1879,8 @@ def run_apply(
             if failed_uploads:
                 # The page may already hold another file (a saved or parsed résumé): sending it would not be the prepared document.
                 blockers.append("the prepared document was not attached (" + ", ".join(failed_uploads) + "); check which file the form holds")
-            lock = form_ineligible(fields, required_missing(fields, fills), profile)
+            job_row = conn.execute("SELECT location FROM jobs WHERE id = ?", (job_id,)).fetchone()
+            lock = form_ineligible(fields, required_missing(fields, fills), profile, (job_row["location"] if job_row else "") or "")
             if lock and not check_only:
                 update_job_status(conn, job_id, STATUS_IGNORED, rejection_reason=f"form requires: {lock}")
                 conn.commit()
@@ -1715,6 +1902,8 @@ def run_apply(
                 print("\n".join(summary))
                 logger.info(f"All gates passed for job {job_id}; submitting.")
                 watcher = SubmitWatcher().attach(page)
+                from datetime import datetime as _dt, timezone as _tz
+                clicked_at = _dt.now(_tz.utc)
                 try:
                     _click_submit(page)
                 except Exception as exc:
@@ -1734,6 +1923,10 @@ def run_apply(
                     sent = watcher.responses[-1] if watcher.responses else None
                     if sent is not None and getattr(sent, "status", 0) >= 400:
                         break  # the server already refused it; waiting longer changes nothing
+                if outcome == "unknown":
+                    outcome = _enter_mailed_code(conn, page, app, job_id, clicked_at, watcher)
+                    if outcome == "waiting_for_code":
+                        return "pending"
                 server = watcher.verdict()
                 try:
                     page.screenshot(path=str(Path(app["cv_path"]).parent / "submitted.png"))

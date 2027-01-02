@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     trace: bool = True
     http_cache: bool = True
     mcp_actions: bool = False
+    external_boards: bool = True  # AI_JOB_SEARCH_EXTERNAL_BOARDS=off disables tools/external_boards
 
     model: str = DEFAULT_LLM_MODEL
     max_tokens: int = 900

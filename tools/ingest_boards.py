@@ -34,6 +34,7 @@ from tools.config_loader import load_layered
 from tools.logger import METRICS, get_logger
 from tools.net import BROWSER_UA, SourceError, get_with_retry, post_with_retry
 from tools.posting_guard import guard
+from tools.preferences import detect_employment_types
 
 logger = get_logger("ingest_boards")
 
@@ -63,6 +64,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "himalayas_delay_seconds": 0.5,
     "wwr_feeds": ["remote-programming-jobs", "remote-back-end-programming-jobs", "remote-full-stack-programming-jobs"],
     "hn_months": 1,
+    "hn_contract_only": False,
     "board_delay_seconds": 0.5,
     "jobicy_pages": 3,
     "arbeitnow_pages": 2,
@@ -306,6 +308,9 @@ def fetch_weworkremotely(cfg: Dict[str, Any]) -> List[Posting]:
 _HN_LINK = re.compile(r'href="([^"]+)"')
 
 
+def hn_employment_tags(first_line: str, text: str) -> str:
+    """'contract', 'part_time' or both when the opening of the comment says so; empty for full_time (the detector's default) and internships."""
+    return " ".join(sorted(detect_employment_types(first_line, _plain(text)) & {"contract", "part_time"}))
 def parse_hn_comment(comment_id: Any, text: str) -> Optional[Posting]:
     """A 'Who is hiring' comment starts with 'Company | Role | Location | ...'; anything else is skipped."""
     first = html.unescape(_text(re.split(r"<p>", text or "", maxsplit=1)[0]))
@@ -319,7 +324,7 @@ def parse_hn_comment(comment_id: Any, text: str) -> Optional[Posting]:
     return {
         "company": company, "title": title, "url": url, "location": location,
         "is_remote": bool(re.search(r"\bremote\b", first, re.IGNORECASE)) and not re.search(r"\bonsite\b|\bon-site\b", first, re.IGNORECASE),
-        "raw_description": text, "description_format": "html", "portal": "hackernews", "tags": "",
+        "raw_description": text, "description_format": "html", "portal": "hackernews", "tags": hn_employment_tags(first, text),
         "hn_item": f"https://news.ycombinator.com/item?id={comment_id}",
     }
 
@@ -333,7 +338,7 @@ def fetch_hackernews(cfg: Dict[str, Any]) -> List[Posting]:
         tree = _json(f"https://hn.algolia.com/api/v1/items/{story_id}", "hackernews")
         for child in tree.get("children", []):
             posting = parse_hn_comment(child.get("id"), child.get("text") or "")
-            if posting:
+            if posting and (posting["tags"] or not cfg.get("hn_contract_only")):
                 jobs.append(posting)
     return jobs
 
@@ -612,6 +617,13 @@ def split_feed_title(raw: str, rule: str) -> tuple:
     return "", raw
 
 
+_BARE_AMPERSAND = re.compile(rb"&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)")
+def parse_feed(content: bytes) -> ET.Element:
+    """Parse a feed; one that fails only because of unescaped '&' (common in image URLs) is retried with them escaped."""
+    try:
+        return ET.fromstring(content)
+    except ET.ParseError:
+        return ET.fromstring(_BARE_AMPERSAND.sub(b"&amp;", content))
 def fetch_rss(cfg: Dict[str, Any], key: str = "rss_feeds") -> List[Posting]:
     """Every feed in `key` ({name, url, company: <rule> | creator | company_tag, remote}): RSS boards are added in config, not code."""
     jobs: Dict[str, Posting] = {}
@@ -620,7 +632,7 @@ def fetch_rss(cfg: Dict[str, Any], key: str = "rss_feeds") -> List[Posting]:
             continue
         name = str(feed.get("name") or "rss")
         try:
-            root = ET.fromstring(_get(feed["url"], f"rss:{name}", accept="application/rss+xml, application/xml").content)
+            root = parse_feed(_get(feed["url"], f"rss:{name}", accept="application/rss+xml, application/xml").content)
         except (SourceError, ET.ParseError) as exc:
             logger.warning(f"rss:{name}: {exc}")
             continue

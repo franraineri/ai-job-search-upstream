@@ -41,13 +41,13 @@ class PreflightReview(BaseModel):
     unsupported_claims: List[str] = Field(default_factory=list, description="Statements the candidate facts do not support")
 
 
-ABSENCE = re.compile(r"\b(?:does not|doesn't|did not|didn't|do not) (?:explicitly )?(?:mention|list|show|include)|\black(?:s|ing)?\b|\bmissing\b|"
+ABSENCE = re.compile(r"\b(?:does not|doesn't|did not|didn't|do not) (?:explicitly )?(?:mention|list|show|include|detail|describe|cover|reference)|\black(?:s|ing)?\b|\bmissing\b|"
                      r"not (?:explicitly )?mentioned|no (?:explicit )?mention", re.I)
 FIELD_REMARK = re.compile(r"\bform field\b|\bthe form (?:indicates|states|says|shows)\b|\bself-?ratings?\b|\brat(?:ing|ed) (?:of|as|themselves)\b|\b(?:expert|mentor)\w*\W{0,2}\s*(?:in|to|knowledge)\b|\b(?:portfolio|website|profile) url\b|\bonly url\b|\bthe field\b|\bis (?:marked|set|selected) as\b|\bselected (?:as|option)\b|\banswered\b", re.I)
 FORM_REMARK = re.compile(r"\bthe form (?:field|value|answer)|\bform field\b|\bfield (?:for|is marked|says|shows)\b|\bis marked as\b", re.I)
 FIT_OPINION = re.compile(r"\b(?:does not|doesn't|do not|may not|might not) (?:fully )?(?:align|match|fit)|\bmis-?align|\bmismatch|"
                          r"\b(?:does not|doesn't|could better|could more) (?:fully |clearly )?(?:highlight|emphasi[sz]e|showcase)|in as much detail|"
-                         r"\b(?:below|above|under|(?:lower|higher) than) (?:the )?(?:typical|usual|market|expected)(?: salary)? (?:range|rate|salary|pay)|"
+                         r"\b(?:below|above|under|(?:lower|higher) than) (?:the )?(?:typical|usual|market|expected|salary|pay)?\s*(?:salary |pay )?(?:range|rate|salary|pay|floor|minimum|band)|"
                          r"\bnot (?:a )?(?:good|strong|direct|close) (?:fit|match)|\bnot (?:directly )?relevant to the role", re.I)
 SOURCE_WORDS = re.compile(r"\bfacts?\b|\bverified\b|\bprofile\b|\bevidence\b|\bnot (?:supported|backed)\b|\bclaims?\b", re.I)
 REVIEW_WORDS = {"The", "This", "That", "Candidate", "Candidate's", "Form", "Posting", "Letter", "Cover", "CV", "Resume", "It", "He", "She",
@@ -56,6 +56,12 @@ REVIEW_WORDS = {"The", "This", "That", "Candidate", "Candidate's", "Form", "Post
 
 def claim_points_at_sent_text(claim: str, sent: str) -> bool:
     """True when a claimed fact names something the application actually says; False when it names only things it never says."""
+    flat = sent.replace(",", "")
+    for number, unit in re.findall(r"(\d[\d.,]*)\s*([A-Za-z%$€]+)?", claim):
+        n = number.rstrip(".,").replace(",", "").removesuffix(".0")
+        said = rf"(?<![\d.]){re.escape(n)}(?:\.0)?(?![\d])" + (rf"\s*{re.escape(unit)}" if unit and len(unit) <= 5 else "")
+        if not re.search(said, flat, re.I):
+            return False  # "the letter mentions a floor of 500.0 USD": the application never states 500 USD
     terms = {t.strip(".,;:'\"()") for t in re.findall(r"\b[A-Z][\w+#.'-]*", claim)} - REVIEW_WORDS
     terms = {t for t in terms if len(t) >= 2}
     if not terms:
@@ -338,6 +344,24 @@ def all_company_names(conn: Any) -> List[str]:
     return [r[0] for r in conn.execute("SELECT name FROM companies")]
 
 
+def log_hold(job_id: int, job: Dict[str, Any], result: Dict[str, Any]) -> None:
+    """One JSON line per HOLD in reports/preflight-holds.jsonl, so false HOLDs can be counted and their patterns fixed."""
+    import json
+    from datetime import datetime, timezone
+    from tools.paths import REPORTS_DIR
+    model = result.get("model") or {}
+    line = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "job_id": job_id, "company": job.get("company"),
+            "title": job.get("title"), "fit": model.get("fit"), "claims": model.get("unsupported_claims"), "checks": result.get("checks")}
+    from tools.settings import settings
+    folder = Path(settings().log_dir or REPORTS_DIR)  # tests point log_dir at a temporary folder
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        with open(folder / "preflight-holds.jsonl", "a", encoding="utf-8") as out:
+            out.write(json.dumps(line, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
 def review_application(
     conn: Any, job_id: int, profile: MasterProfile, cv_path: Path, folder: Path,
     fills: Sequence[Dict[str, Any]] = (), left: Sequence[str] = (), answers: Optional[Dict[str, str]] = None, use_model: bool = True,
@@ -347,6 +371,8 @@ def review_application(
     gateway = LLMGateway(conn, use_cache=True) if use_model and llm_configured() else None
     job = load_job(conn, job_id)
     result = run_preflight(job, profile, cv_text(cv_path), letter_text(folder), gateway, fills, left, folder, all_company_names(conn), answers)
+    if result.get("verdict") == "hold":
+        log_hold(job_id, job, result)
     if gateway is None:
         result["model_skipped"] = ("not needed: no text in this form was written by a model" if not use_model
                                    else "no model configured")

@@ -234,9 +234,14 @@ def merge_schema(fields: List[Field], schema: Optional[FormSchema]) -> Dict[str,
     matched = required_added = labels_added = 0
     seen: set = set()
     for f in fields:
-        candidates = by_key.get(_key(f.get("name", ""))) or by_key.get(_key(f.get("id", ""))) or []
+        shell = re.fullmatch(r"input_(.+)_input", f.get("id") or "")  # Workable: the visible dropdown of the hidden input <name>
+        candidates = by_key.get(_key(f.get("name", ""))) or by_key.get(_key(f.get("id", ""))) or \
+            (by_key.get(_key(shell.group(1))) if shell else None) or []
         if not candidates or not (_key(f.get("name", "")) or _key(f.get("id", ""))):
             continue
+        if shell and candidates[0].get("options") and not f.get("options"):
+            f["options"] = [o for o in candidates[0]["options"] if o]
+            f["descriptor"] = candidates[0].get("descriptor") or f.get("descriptor")
         spec = candidates[0]
         if f.get("type") in ("radio", "checkbox") and len(candidates) > 1:
             mine = (f.get("descriptor") or "").casefold()
@@ -246,6 +251,8 @@ def merge_schema(fields: List[Field], schema: Optional[FormSchema]) -> Dict[str,
         if spec.get("required") and not f.get("required"):
             f["required"] = True
             required_added += 1
+        if spec.get("type") == "number" and f.get("type") in ("text", ""):
+            f["numeric"] = True  # a salary box the page draws as text: it takes digits only ("2600", never "USD 2,600 ... (8 hours)")
         if not (f.get("descriptor") or "").strip() or f.get("descriptor") == f.get("name"):
             f["descriptor"] = spec.get("group") or spec["descriptor"]
             labels_added += 1
@@ -281,7 +288,8 @@ def merge_schema(fields: List[Field], schema: Optional[FormSchema]) -> Dict[str,
 
 WORKABLE_TYPES = {"text": ("input", "text"), "email": ("input", "email"), "phone": ("input", "tel"), "paragraph": ("textarea", "textarea"),
                   "file": ("input", "file"), "boolean": ("input", "checkbox"), "dropdown": ("select", "select-one"),
-                  "multiple": ("input", "checkbox"), "date": ("input", "date"), "numeric": ("input", "number")}
+                  "multiple": ("input", "checkbox"), "date": ("input", "date"), "numeric": ("input", "number"),
+                  "number": ("input", "number")}
 
 
 def workable_job(url: str, portal: str) -> Optional[tuple]:

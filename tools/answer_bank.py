@@ -684,6 +684,30 @@ def auto_resolve(gateway: Any, profile: MasterProfile, job: Dict[str, Any], labe
     return auto_answer.resolve(gateway, profile, job, label, kind, lang, options)
 
 
+DURATION = re.compile(r"(\d+(?:[.,]\d+)?)\s*(day|d[ií]a|week|semana|month|mes|year|a[nñ]o)s?|\b(immediate(?:ly)?|inmediat\w*|asap)\b", re.I)
+DURATION_DAYS = {"day": 1, "dia": 1, "día": 1, "week": 7, "semana": 7, "month": 30, "mes": 30, "year": 365, "ano": 365, "año": 365}
+
+
+def duration_days(text: str) -> Optional[float]:
+    found = DURATION.search(text or "")
+    if not found:
+        return None
+    if found.group(3):
+        return 0.0
+    return float(found.group(1).replace(",", ".")) * DURATION_DAYS.get(found.group(2).casefold(), 1)
+
+
+def duration_option(options: Sequence[str], value: str) -> Optional[int]:
+    """The shortest option that is not shorter than `value` ("20 days" -> "3 weeks"), so a form never promises less time."""
+    wanted = duration_days(value)
+    spans = [(i, duration_days(str(o))) for i, o in enumerate(options)]
+    spans = [(i, d) for i, d in spans if d is not None]
+    if wanted is None or len(spans) < 2:
+        return None
+    longer = [(d, i) for i, d in spans if d >= wanted]
+    return min(longer)[1] if longer else max(spans, key=lambda x: x[1])[0]
+
+
 VALUE_Q = re.compile(r"\b(?:proficien\w*|level of|how many|how much|years of|notice period|your (?:current |preferred |main )?(?:level|language|name|"
                      r"title|company|employer|location|city|country|degree|major|username|handle|timezone|time zone)|which (?:location|city|country|"
                      r"office|time ?zone))\b", re.I)  # asks for a value (a level, a number, a name), not a story
@@ -792,20 +816,26 @@ def answer_form(
     # A pick-any question whose options include the stance's answer word for word ("No" among a list of countries): tick that one.
     box_groups: Dict[str, List[Tuple[Dict[str, Any], str]]] = {}
     for field, label in zip(fields, labels):
-        if field.get("type") == "checkbox" and field.get("group") and field.get("index") not in skip:
-            box_groups.setdefault(field["group"], []).append((field, label))
+        if field.get("type") == "checkbox" and field.get("index") not in skip:
+            group = field.get("group") or (field.get("name") or "")  # Odoo names every box of one question alike (work_modality_..._ids)
+            if group and (field.get("group") or sum(1 for f in fields if f.get("name") == group and f.get("type") == "checkbox") > 1):
+                box_groups.setdefault(group, []).append((field, label))
     grouped_boxes: set = set()
     for question_text, group in box_groups.items():
         if len(group) < 2:
             continue
         question = short_label(question_text, limit=300)
+        if not group[0][0].get("group"):  # grouped by field name: the question is the name, readable ("work modality preference")
+            question = re.sub(r"_?ids?$|[_\W]+", " ", question_text).strip()
         stance = stance_for(profile, question, question_regions(question, regions))
         wanted = localized(stance, lang).strip().casefold() if stance is not None else ""
         hit = next(((f, l) for f, l in group if (f.get("descriptor") or "").strip().casefold() == wanted), None) if wanted else None
         if hit is None and not any(f.get("value") for f, _ in group):
-            auto = attempt(question, group[0][0], [(f.get("descriptor") or "").strip() for f, _ in group])
+            from tools.browser_apply import option_text
+            names = [option_text(short_label((f.get("descriptor") or "").replace(f.get("name") or "\0", " "), limit=80)) for f, _ in group]
+            auto = attempt(question, group[0][0], names)
             if auto is not None:
-                hit = next(((f, l) for f, l in group if (f.get("descriptor") or "").strip().casefold() == auto.answer.casefold()), None)
+                hit = next(((f, l) for (f, l), n in zip(group, names) if n.casefold() == auto.answer.casefold()), None)
                 if hit is not None:
                     ticks.append(hit[0]["index"])
                     report.append(f"auto (from your facts): {question[:50]} -> {hit[1]}")
@@ -869,6 +899,11 @@ def answer_form(
         options_here = [o for o in (field.get("options") or []) if str(o).strip()]
         if stance is not None and options_here and not free_text_field(field):
             from tools.browser_apply import pick_option
+            span = duration_option(options_here, localized(stance, lang)) if pick_option(options_here, "answer", localized(stance, lang)) is None else None
+            if span is not None:
+                answers.append(FormAnswer(pattern=pattern, answer=options_here[span], approved=True, note=f"stance:{stance.id}"))
+                report.append(f"{stance.id}: {label[:45]} -> {options_here[span]} (nearest option not shorter than {localized(stance, lang)})")
+                continue
             if pick_option(options_here, "answer", localized(stance, lang)) is None:
                 auto = attempt(label, field, options_here)
                 if auto is not None:
@@ -877,7 +912,7 @@ def answer_form(
                     continue
         if stance is not None:
             value = adapt_to_question(localized(stance, lang), label)
-            if field.get("type") == "number":
+            if field.get("type") == "number" or field.get("numeric"):
                 digits = re.search(r"\d[\d,.]*", value)
                 value = digits.group(0).replace(",", "") if digits else value
             answers.append(FormAnswer(pattern=pattern, answer=value, approved=True, note=f"stance:{stance.id}"))
@@ -1174,7 +1209,7 @@ def _main() -> int:
     import argparse
     from tools.db import get_db, init_db
     from tools.profile_manager import load_profile, save_profile
-    if len(sys.argv) > 1 and sys.argv[1] in ("resolve", "auto"):
+    if len(sys.argv) > 1 and sys.argv[1] in ("resolve", "auto", "forget", "recheck"):
         from tools import auto_answer
         return auto_answer.main(sys.argv[1:])
     parser = argparse.ArgumentParser(description="Manage the answer bank")
@@ -1188,6 +1223,8 @@ def _main() -> int:
     suggest.add_argument("--question", default=None, help="Suggest for this specific question instead of the top gaps")
     sub.add_parser("resolve", help="Answer every open gap from the profile facts with the model (starts the local one if needed)")
     sub.add_parser("auto", help="List what was answered automatically, with the facts each answer cites")
+    sub.add_parser("forget", help="Delete learned answers whose question contains a text")
+    sub.add_parser("recheck", help="Delete learned model answers that today's checks would refuse")
     add = sub.add_parser("add")
     add.add_argument("--topics", required=True, help="Comma-separated, e.g. conflict,teamwork_mentoring")
     add.add_argument("--text", required=True, help="Your own words, first person, English")

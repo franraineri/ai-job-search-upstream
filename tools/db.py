@@ -618,6 +618,10 @@ def learned_answer_bump(conn: sqlite3.Connection, key: str, column: str) -> None
     conn.execute(f"UPDATE learned_answers SET {column} = {column} + 1, updated_at = ? WHERE key = ?", (_now_iso(), key))
 
 
+def learned_answer_delete(conn: sqlite3.Connection, key: str) -> None:
+    conn.execute("DELETE FROM learned_answers WHERE key = ?", (key,))
+
+
 def learned_answers_list(conn: sqlite3.Connection, include_unknown: bool = False) -> List[sqlite3.Row]:
     sql = "SELECT * FROM learned_answers" + ("" if include_unknown else " WHERE unknown = 0") + " ORDER BY confirmed DESC, uses DESC, updated_at DESC"
     return conn.execute(sql).fetchall()

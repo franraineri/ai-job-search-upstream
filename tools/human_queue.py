@@ -11,6 +11,7 @@ Nothing here clicks Submit. An application you do not submit within --minutes go
 from __future__ import annotations
 
 import argparse
+from typing import Any, Dict, List, Tuple
 import sys
 from pathlib import Path
 
@@ -59,6 +60,35 @@ def open_manual(job_id: int, url: str, company: str, title: str, cdp_url: str, i
     return "pending"
 
 
+EFFORT = (  # (rank, label, pattern on the queue note): the quickest for you first
+    (0, "CAPTCHA: solve it and click Submit", r"captcha"),
+    (1, "a file to attach", r"could not be attached|not attached|file chooser"),
+    (2, "questions only you can answer", r"required fields nobody filled"),
+    (3, "checks to clear (review, unrecognised form)", r"checks a person must clear|hold|pre-flight|no application form"),
+    (4, "company site (approve the host or apply there)", r"redirects to the company"),
+    (5, "job board: apply by hand with the prepared CV and letter", r"not on an approved ats|apply on the posting page"),
+)
+
+
+def effort(notes: str) -> Tuple[int, str]:
+    import re
+    for rank, label, pattern in EFFORT:
+        if re.search(pattern, notes or "", re.I):
+            return rank, label
+    return 3, "other"
+
+
+def prioritised(conn: Any, queue: List[Any]) -> List[Dict[str, Any]]:
+    """The queue ordered by how quick each one is for you, then by the ranker's score."""
+    out = []
+    for r in queue:
+        row = conn.execute("SELECT e.overall_score FROM evaluations e WHERE e.job_id = ? ORDER BY e.id DESC LIMIT 1", (r["job_id"],)).fetchone()
+        rank, label = effort(r["notes"] or "")
+        out.append({**dict(r), "score": float(row["overall_score"]) if row and row["overall_score"] is not None else 0.0,
+                    "effort": rank, "effort_label": label})
+    return sorted(out, key=lambda x: (x["effort"], -x["score"]))
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("cmd", nargs="?", default="list", choices=["list", "open", "refresh"])
@@ -68,7 +98,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     init_db()
     with get_db() as conn:
-        queue = [r for r in needs_human_queue(conn) if not args.job_id or r["job_id"] in args.job_id]
+        queue = prioritised(conn, [r for r in needs_human_queue(conn) if not args.job_id or r["job_id"] in args.job_id])
     if args.cmd == "refresh":
         from tools import tailor
         from tools.db import STATUS_READY_TO_APPLY, get_shortlisted_for_tailoring
@@ -83,8 +113,12 @@ def main(argv=None) -> int:
         print(f"{len(jobs)} of {len(queue)} queued application(s) now point at the new files")
         return 0
     if args.cmd == "list" or not queue:
+        heading = None
         for r in queue:
-            print(f"job #{r['job_id']:<5} {r['company']} - {r['title']}\n           {r['notes'] or ''}")
+            if r["effort_label"] != heading:
+                heading = r["effort_label"]
+                print(f"\n== {heading} ({sum(1 for x in queue if x['effort_label'] == heading)})")
+            print(f"job #{r['job_id']:<5} [{r['score']:.1f}] {r['company']} - {r['title']}\n           {r['notes'] or ''}")
         print(f"{len(queue)} application(s) waiting for you" + ("; run: python tools/human_queue.py open" if queue else ""))
         return 0
     from tools import browser_apply

@@ -511,16 +511,25 @@ def verify_documents(
     return ats_ok, layout_ok, messages
 
 
+LETTER_OVERHEAD = 35  # words the pre-flight also counts: header name and contact line, date, "Sincerely," and the signature
+
+
 def fit_letter_length(paragraphs: List[str]) -> List[str]:
     """Drop middle paragraphs, longest first, until the letter is within the pre-flight word limit; the greeting, the opening,
     the "why this company" paragraph (second to last) and the closing stay."""
     from tools.preflight import LETTER_WORDS, words
     out = list(paragraphs)
-    while len(words(" ".join(out))) > LETTER_WORDS[1] - 20 and len(out) > 4:  # date and signature are counted too
+    while len(words(" ".join(out))) > LETTER_WORDS[1] - LETTER_OVERHEAD and len(out) > 4:
         middle = range(2, len(out) - 2)
         if not middle:
             break
         out.pop(max(middle, key=lambda i: len(out[i])))
+    while len(words(" ".join(out))) > LETTER_WORDS[1] - LETTER_OVERHEAD:  # four paragraphs left: shorten the longest inner one by a sentence
+        inner = [i for i in range(1, len(out) - 1) if len(re.split(r"(?<=[.!?])\s+", out[i].strip())) > 1]
+        if not inner:
+            break
+        i = max(inner, key=lambda n: len(out[n]))
+        out[i] = " ".join(re.split(r"(?<=[.!?])\s+", out[i].strip())[:-1])
     return out
 
 

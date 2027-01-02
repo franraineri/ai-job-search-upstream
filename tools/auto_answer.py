@@ -106,7 +106,7 @@ def answer_kind(answer: str, how: str, options: Sequence[str]) -> str:
         return "url"
     if re.fullmatch(r"[\w.+-]+@[\w.-]+", text):
         return "email"
-    if re.search(r"\d", text) and len(text.split()) <= 4:
+    if re.search(r"\d{2,}|^[$€£]|\d+(?:[.,]\d+)?\s*(?:%|usd|eur|k)\b", text, re.I) and len(text.split()) <= 4:
         return "number"
     return "short"
 
@@ -314,6 +314,11 @@ def fact_lines(profile: Any) -> List[str]:
             out.append(f"{prefix}: {value}")
 
     facts = profile_facts(profile, build_answers(profile))
+    prefs = getattr(profile, "preferences", None)
+    if prefs is not None:
+        home = getattr(getattr(prefs, "work_authorization", None), "current_country", "") or ""
+        facts["work_mode"] = ("remote only" if getattr(prefs, "remote_only", False) else
+                              f"remote from {home or 'home'} preferred (remoto, 100% remote); on-site or hybrid only after relocating")
     approved = facts.pop("approved_answers", None) or {}
     walk("", facts)
     out += [f"approved_answers.{k}: {v}" for k, v in approved.items()]
@@ -338,6 +343,27 @@ def ranked_facts(question: str, lines: Sequence[str], limit: int = MAX_FACTS) ->
     if STANCE_ONLY.search(question):
         picked += [l for l in lines if l.startswith("approved_answers.") and STANCE_IDS.search(l.split(":", 1)[0]) and l not in picked]
     return picked
+
+
+YES_NO = {"yes", "no", "sí", "si", "sim", "oui", "ja", "non", "nein", "não"}
+
+
+def option_backed(option: str, cited: Sequence[str]) -> bool:
+    """Some content word of the picked option (as a 5-letter stem: remoto/remote) appears in the facts the model cited."""
+    joined = " ".join(cited)
+    base = {w[:5] for w in words(joined)}
+    if any(w[:5] in base for w in words(option) if len(w) >= 3 and not w.isdigit()):
+        return True
+    codes = re.findall(r"[A-Za-z]+\d+|\d+[A-Za-z]+", option)  # level codes: B2, C1, 5+
+    return bool(codes) and all(re.search(rf"(?<![\w]){re.escape(c)}(?![\w])", joined, re.I) for c in codes)
+
+
+def profile_field(profile: Any, question: str) -> Optional[Tuple[str, str]]:
+    """(key, value) when the question asks for a profile field outright ("Please provide a valid LinkedIn profile."): no model needed."""
+    from tools.browser_apply import build_answers, classify_field
+    key = classify_field(question, "input", "text")
+    value = build_answers(profile).get(key) if key else None
+    return (key, str(value)) if value and not key.endswith("_file") else None
 
 
 def mentions_what_is_asked(question: str, lines: Sequence[str]) -> bool:
@@ -414,6 +440,11 @@ def resolve(gateway: Any, profile: Any, job: Dict[str, Any], question: str, kind
     row = _row(key) if use_cache else None
     if row and row.get("unknown") and not unknown_expired(row, digest(lines)):
         return None
+    direct = profile_field(profile, question)
+    if direct and not options:
+        result = Resolution(direct[1], [f"{direct[0]}: {direct[1]}"], "short", key)
+        _store(question, job, result, options, lines)
+        return result
     if gateway is None:
         return None
     try:
@@ -455,10 +486,16 @@ def _short(gateway: Any, question: str, kind: str, job: Dict[str, Any], shown: S
         if match is None:
             return None
         answer = match
-    folded = answer.casefold().rstrip(".")
-    yes_no = folded in {"yes", "no", "sí", "si", "sim", "oui", "ja", "non", "nein", "não"}
-    if (not options or yes_no) and not supported(question, answer, cited, lang):
-        return None  # a pick from the field's own options needs cited facts, not the option's wording in them
+    from tools.browser_apply import option_text
+    plain = option_text(answer)
+    first = (re.findall(r"[^\W\d_]+", plain.casefold()) or [""])[0]
+    yes_no = first in YES_NO
+    if yes_no and not supported(question, first, cited, lang):
+        return None
+    if options and not yes_no and not option_backed(plain, cited):
+        return None  # "100% Presencial" picked with nothing in the facts saying on-site
+    if not options and not supported(question, answer, cited, lang):
+        return None
     return Resolution(answer, cited, "short")
 
 
@@ -545,6 +582,45 @@ def resolve_gaps(limit: Optional[int] = None, fresh: bool = False) -> int:
     return 0
 
 
+def forget(text: str) -> List[Dict[str, Any]]:
+    """Delete the learned answers whose question contains `text` (case-insensitive); the next form asks the model again."""
+    from tools.db import get_db, learned_answer_delete
+    wanted = " ".join((text or "").split()).casefold()
+    gone = [r for r in listing(include_unknown=True) if wanted and wanted in r["question"].casefold()]
+    with get_db() as conn:
+        for r in gone:
+            learned_answer_delete(conn, r["key"])
+        conn.commit()
+    return gone
+
+
+def recheck() -> List[Dict[str, Any]]:
+    """Drop model answers that today's checks would refuse: an option the cited facts do not back, or a short value with a word
+    or number the facts lack. Answers you gave (source user) are kept."""
+    from tools.db import get_db, learned_answer_delete
+    dropped = []
+    for r in listing():
+        if r.get("source") == "user" or r.get("kind") == "long":
+            continue
+        facts = json.loads(r.get("facts") or "[]")
+        from tools.browser_apply import option_text
+        plain = option_text(r["answer"])
+        first = (re.findall(r"[^\W\d_]+", plain.casefold()) or [""])[0]
+        if first in YES_NO:
+            ok = supported(r["question"], first, facts)
+        elif r.get("kind") == "option":
+            ok = option_backed(plain, facts)
+        else:
+            ok = supported(r["question"], r["answer"], facts)
+        if not ok:
+            dropped.append(r)
+    with get_db() as conn:
+        for r in dropped:
+            learned_answer_delete(conn, r["key"])
+        conn.commit()
+    return dropped
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     import argparse
     parser = argparse.ArgumentParser(description="Auto-answers for form questions nothing else answers")
@@ -553,9 +629,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     run.add_argument("--limit", type=int, default=None)
     run.add_argument("--fresh", action="store_true", help="ask the model again even when an answer is cached")
     sub.add_parser("auto", help="list what was answered automatically")
+    drop = sub.add_parser("forget", help="delete the learned answers whose question contains TEXT")
+    drop.add_argument("text")
+    sub.add_parser("recheck", help="delete model answers today's checks would refuse")
     args = parser.parse_args(argv)
     if args.cmd == "resolve":
         return resolve_gaps(args.limit, args.fresh)
+    if args.cmd in ("forget", "recheck"):
+        gone = forget(args.text) if args.cmd == "forget" else recheck()
+        for r in gone:
+            print(f"- deleted: {r['question'][:90]} -> {r['answer'][:80]}")
+        print(f"{len(gone)} learned answer(s) deleted")
+        return 0
     rows = listing()
     kinds: Dict[str, int] = {}
     for r in rows:
